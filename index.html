@@ -561,6 +561,24 @@
   .mc-ask{display:block;width:100%;text-align:left;background:var(--card);border:1.5px solid var(--primary);border-radius:10px;padding:13px 14px;margin:0 0 12px;font-size:15px;line-height:1.5;color:var(--ink);cursor:pointer;font-family:inherit}
   .mc-ask b{color:var(--primary-d);font-weight:800}
   .mc-app{display:block;text-align:center;font-size:13.5px;color:var(--muted);margin:0 auto 16px;text-decoration:underline}
+  /* v133: 받는 사람 — 신랑측·신부측 버튼 → 팝업에서 본인·아버지·어머니 선택 */
+  .sidepick{display:flex;gap:8px;margin:8px 0 4px}
+  .sidepick button{flex:1;min-width:0;min-height:50px;border:1.5px solid var(--line2);background:var(--card);color:var(--ink);border-radius:8px;font-family:inherit;font-size:16.5px;font-weight:700;padding:10px 6px;cursor:pointer}
+  .sidepick button .sp-ar{font-size:11px;margin-left:5px;opacity:.65}
+  .sidepick button.on{background:var(--primary);border-color:var(--primary);color:#fff}
+  html[data-theme="dark"] .sidepick button.on{color:#241f19}
+  .sidepick.need button{border-color:var(--danger)}
+  .acct-role{font-weight:700;color:var(--primary-d);font-size:14.5px}
+  .acct-no{font-size:15.5px;color:var(--ink);margin:0 2px 4px;font-variant-numeric:tabular-nums;word-break:break-all}
+  .acct-to.need{font-weight:700}
+  .acct-opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border:1.5px solid var(--line2);border-radius:10px;padding:13px 14px;margin-top:9px;font-family:inherit;color:var(--ink);cursor:pointer}
+  .acct-opt.on{border-color:var(--primary);border-width:2px}
+  .acct-opt .ao-r{flex:none;min-width:54px;font-size:15.5px;font-weight:700;color:var(--primary-d)}
+  .acct-opt .ao-m{flex:1;min-width:0}
+  .acct-opt .ao-m b{display:block;font-size:18px;font-weight:800}
+  .acct-opt .ao-m small{display:block;font-size:14.5px;color:var(--ink2);margin-top:2px;font-variant-numeric:tabular-nums;word-break:break-all}
+  .sidesel{width:auto;max-width:150px;display:inline-block;padding:5px 8px;font-size:13.5px;margin:0 6px 0 0;vertical-align:middle}
+  .dupnm{font-size:12px;font-weight:700;color:var(--warn);margin-left:4px}
 </style>
 </head>
 <body>
@@ -598,7 +616,7 @@ if(window.top!==window.self){ try{ window.stop(); }catch(e){} try{ document.docu
 // 웹 플랫폼에 배포 도메인 등록 → 발급된 JavaScript 키를 여기에 한 번만 넣으면 모든 유저에게 적용됨.
 // (비워두면 기기 기본 공유(Web Share)/링크복사로 자동 대체 — 일반 유저는 아무 설정도 필요 없음)
 const KAKAO_JS_KEY = '07bb97e7792dc2f572d02120cd9a3f0f';
-const APP_BUILD='v132'; // 설정 화면·공유 토스트에 노출 — 폰이 어떤 빌드를 돌리는지 지원 시 즉시 확인용 (SW CACHE와 함께 올릴 것)
+const APP_BUILD='v133'; // 설정 화면·공유 토스트에 노출 — 폰이 어떤 빌드를 돌리는지 지원 시 즉시 확인용 (SW CACHE와 함께 올릴 것)
 try{ if(KAKAO_JS_KEY && window.Kakao && !Kakao.isInitialized()) Kakao.init(KAKAO_JS_KEY); }catch(e){}
 
 const TYPES={
@@ -763,11 +781,13 @@ function save(){
   const changed = sig!==null && sig!==_lastDataSig;
   if(changed && S.meta){ S.meta.dirty=(S.meta.dirty||0)+1; _lastDataSig=sig;
     if(S.events.length||S.people.length){ try{ localStorage.removeItem('ieum_wiped'); }catch(e){} } }
+  let ok=true; // v133: 저장 성공 여부를 돌려준다 — 받은 기록을 서버에서 지우기 전에 확인
   try{ localStorage.setItem(LS, JSON.stringify(S)); }
-  catch(e){ toast('저장 공간이 부족해요 — 데이터 정리나 백업을 권장'); }
+  catch(e){ ok=false; toast('저장 공간이 부족해요 — 데이터 정리나 백업을 권장'); }
   // 미러 갱신 제외 2경우: stale 탭 내비 저장 / 튜토리얼 중 데모 상태(자동복구 유일본을 데모로 덮는 사고 방지)
   if(changed && !(typeof TUT!=='undefined' && TUT.on)) mirror();
   if(changed){ try{ nativeMirror(); nativeNotiSync(); }catch(_){} } // 네이티브: 앱 내부 파일 미러·알림 예약 (웹에선 no-op)
+  return ok;
 }
 _lastDataSig=dataSig(); // 부팅 기준선
 function reset(){
@@ -832,7 +852,7 @@ function setTab(t){ if(t==='host'){ ensureHostEvent(); S.ui.hostTab='setup'; try
 function openEvent(id){const ev=S.events.find(e=>e.id===id);
   if(ev&&ev.role==='host'){ S.ui.evFrom=(S.ui.guestView==='allev')?'allev':null; S.ui.tab='host'; S.ui.hostEventId=id; S.ui.hostSub=null; S.ui.hostTab='setup'; save(); render(); window.scrollTo(0,0); return; } // 내 행사 → 항상 행사·보내기 탭부터
   if(ev&&ev.autoAdded&&!ev.engaged) ev.engaged=Date.now(); // v131: 자동 등록 행사를 직접 열어 봄 → 명부 리마인드 대상
-  S.ui.evFrom=(S.ui.guestView==='allev')?'allev':null; S.ui.currentEventId=id;S.ui.guestView='detail';S.ui.guestSession.acctIdx=0;save();render();window.scrollTo(0,0);}
+  S.ui.evFrom=(S.ui.guestView==='allev')?'allev':null; S.ui.currentEventId=id;S.ui.guestView='detail';save();render();window.scrollTo(0,0);}
 function backToList(){S.ui.guestView=(S.ui.evFrom==='allev')?'allev':'list';S.ui.evFrom=null;save();render();window.scrollTo(0,0);}
 
 /* ---------- 전체 경조사 (리스트 관리) ---------- */
@@ -909,8 +929,9 @@ async function shortInviteLink(ev){ // 카카오 카드 전용 — 모바일 패
     if(!r.ok) return null;
     ev.shortInv={k,sig}; ev.altKeys=[...new Set([...(ev.altKeys||[]),evKey(ev)])].filter(x=>x!==evKey(ev)).slice(-6); save(); return page+'#i='+k; // 공유 시점 키 기록
   }catch(e){ return null; } }
+function markShared(ev){ if(!ev||ev.role!=='host') return; ev.sharedAt=Date.now(); save(); } // v133: 짧은 링크 발급이 실패해 긴 링크로 나간 경우에도 '이미 보낸 행사' → 이후 이름·일시·장소를 바꿔도 옛 키로 온 기록을 받는다
 async function shareEvent(ev){
-  const link = (await shortInviteLink(ev)) || inviteLink(ev); const c=cfg(ev); const mem=ev.type==='memorial';
+  const link = (await shortInviteLink(ev)) || inviteLink(ev); markShared(ev); const c=cfg(ev); const mem=ev.type==='memorial';
   // 썸네일 우선순위: ①연결된 청첩장 썸네일(브라우저에서 로드 확인된 경우만 — 차단 CDN이면 Failed request 방지 위해 제외)
   // ②기본 og 이미지 (초대카드 이미지 발송은 2026-09 철거 — 링크+썸네일만)
   let ogImg=mem?'https://shin-nyum.github.io/ieum/og-memorial3.jpg':'https://shin-nyum.github.io/ieum/og-image3.jpg';
@@ -944,14 +965,32 @@ async function shareEvent(ev){
   toast(`${c.doc} 링크를 복사했어요 — 단톡방에 붙여넣으세요`);
 }
 /* ---- 하객→호스트 응답 전달 ----
-   1순위: 릴레이 직접 전달(RELAY.url 설정 + 이음 링크로 받은 행사) — 공유창 없이 호스트 이음에 자동 반영.
-   폴백: #g= 딥링크 공유(서버 불요) — 호스트가 링크를 탭하면 장부 반영. */
+   이음 초대로 받은 행사: 릴레이 직접 전달 — 공유창 없이 호스트 이음에 자동 반영. 실패하면 카드에 표시하고 앱을 다시 열 때 자동 재시도(v133).
+   그 밖(붙여넣은 청첩장·직접 입력): 내 가계부에만 기록. #g= 딥링크 공유(카카오톡 등)는 하객이 [주최자에게 알리기]를 직접 눌렀을 때만 연다 —
+   v132까지는 기록 버튼이 곧바로 카카오톡 공유창을 띄워, 계좌 복사 후 돌아와 기록하면 카카오톡이 뜬금없이 열렸다. */
 const RELAY={ url:'https://ieum-relay.agosoft-kr.workers.dev' }; // 릴레이 워커(CF Workers, 2026-09-07 배포·전 엔드포인트 실측) — 비우면 공유 폴백
-function encodeGuestReply(ev,name,me){ const p=me&&me.pay||{}; // 송금 기록만 전달 (v103에서 참석 여부 제거)
-  return b64urlEnc(JSON.stringify({k:evKey(ev), n:name, rel:ev.myRelation||'', a:p.amount!=null?p.amount:null, m:p.method||null})); }
+function newRid(){ return Math.random().toString(36).slice(2,10)+Date.now().toString(36); }
+/* 전달 내용: k 행사 키, n 성함, rel 관계, a 금액, m 방법 + v133: i 기록 고유번호(동명이인 구분·금액 정정), t 기록 시각(늦게 도착한 옛 기록 무시), sd·sl 받은 계좌의 위치·라벨(신랑측/신부측) */
+function encodeGuestReply(ev,name,me){ const p=me&&me.pay||{};
+  if(me&&!me.rid){ me.rid=newRid(); if(acctList(ev).length>1) me.side=-1; } // v132 이전 기록: 측이 늘 첫 계좌로 적혀 있어 믿을 수 없음
+  if(me&&!me.recAt) me.recAt=Date.now();
+  const a=me&&me.side>=0?(ev.accounts||[])[me.side]:null;
+  return b64urlEnc(JSON.stringify({k:evKey(ev), n:name, rel:ev.myRelation||'', a:p.amount!=null?p.amount:null, m:p.method||null,
+    ...(me?{i:me.rid, t:me.recAt}:{}), ...(a?{sd:me.side, sl:String(a.label||'').slice(0,20)}:{})})); }
 function ledgerName(ev){ return (ev&&ev.type==='memorial')?'부의금 명부':'축의금 명부'; } // 하객이 놓치면 안 되는 한 단계의 이름
-function ledgerLabel(ev){ return ledgerName(ev)+'에 기록하기'; }
-function tiePop(ev){ // 기록 절차 안내: 송금 직후 반드시 명부 기록으로 이어지게 하는 모달
+function canDeliver(ev){ return !!(RELAY.url&&ev&&ev.invited&&!ev.demo&&!ev.tut); } // 이음 초대로 받은 행사만 사서함 키가 주최자와 일치
+function toLedger(ev){ return !!(ev&&(ev.invited||ev.demo||ev.tut)); }
+function recName(ev){ return toLedger(ev)?ledgerName(ev):'가계부'; } // 주최자에게 전달되지 않는 행사는 '명부'라고 부르지 않는다
+function ledgerLabel(ev){ return recName(ev)+'에 기록하기'; }
+/* 내 기록 1건 남기기(송금 복귀 확인·현금·직접 기록 공용). acct: 실제로 고른(복사한) 계좌 — 주최자 명단의 신랑측/신부측이 된다 */
+function recordGift(ev,nm,amt,method,acct){ let x=ev.guests.find(g=>g.name===nm); const i=acctIndex(ev,acct);
+  if(!x){ x=mkGuest(nm,ev.myRelation||'지인',i); x.unregistered=true; ev.guests.push(x); } else if(i>=0||!x.rid) x.side=i;
+  x.pay={amount:amt, source:method==='cash'?'manual':'app', method};
+  if(!x.rid) x.rid=newRid(); x.recAt=Date.now(); delete x.sendFail; if(canDeliver(ev)) x.unsent=true; else delete x.unsent;
+  ev.myGift=amt; return x; }
+function myRecord(ev){ const nm=(S.ui.guestSession.name||(S.settings&&S.settings.name)||'').trim(); const has=g=>g&&g.pay&&g.pay.amount!=null;
+  return ev.guests.find(g=>has(g)&&g.name===nm)||ev.guests.find(has)||null; }
+function tiePop(ev){ if(!toLedger(ev)) return; // 기록 절차 안내: 송금 직후 반드시 명부 기록으로 이어지게 하는 모달 (전달할 곳이 없는 행사는 이미 가계부에 기록됨)
   setTimeout(()=>{ if(!S.ui.entered||S.ui.guestView!=='detail') return; const cur=curEvent(); if(!cur||cur.id!==ev.id) return; // 이미 다른 화면이면 생략
     const mem=cur.type==='memorial';
     let bg=document.getElementById('tiepop');
@@ -968,14 +1007,17 @@ function closeTiePop(){ const bg=document.getElementById('tiepop'); if(!bg) retu
   bg.classList.remove('show'); setTimeout(()=>{ try{ bg.remove(); }catch(e){} },220);
   setTimeout(()=>{ const el=document.getElementById('notifycard'); // 확인 → 알리기 섹션으로 안내
     if(el){ try{ el.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} } },260); }
-function notifyHost(){ const ev=curEvent(); if(!ev) return;
+let _snd=''; // 전달 중인 내 기록 id
+function notifySoon(x,ms){ _snd=x?x.id:''; setTimeout(notifyHost,ms); }
+function notifyHost(){ _snd=''; const ev=curEvent(); if(!ev) return;
   const nm=(S.ui.guestSession.name||(S.settings&&S.settings.name)||'').trim();
   if(!nm){ toast('성함을 먼저 입력해 주세요'); focusGname(); return; }
   const me=ev.guests.find(g=>g.name===nm);
   if(!(me&&me.pay&&me.pay.amount!=null)){ toast('먼저 보낸 금액을 기록해 주세요'); return; }
-  const code=encodeGuestReply(ev,nm,me);
-  if(RELAY.url && ev.invited){ relaySend(ev,code,nm,me); return; } // 이음 링크로 받은 행사만 사서함 키가 주최자와 일치 — 붙여넣기·직접 입력 행사는 공유로(서버 200이 도달을 보장하지 않음)
-  shareReply(ev,code,nm,me); }
+  if(canDeliver(ev)) relaySend(ev,nm,me); } // 붙여넣기·직접 입력 행사는 여기서 끝 — 카카오톡 공유창을 자동으로 열지 않는다
+function shareToHost(){ const ev=curEvent(); if(!ev) return; const me=myRecord(ev); if(!me){ toast('먼저 보낸 금액을 기록해 주세요'); return; } // 하객이 직접 누른 경우에만 카카오톡 등으로 알리기
+  if(askFix(ev,me)) return;
+  const code=encodeGuestReply(ev,me.name,me); save(); shareReply(ev,code,me.name,me); }
 function shareReply(ev,code,nm,me){
   const base=location.href.split('#')[0].split('?')[0];
   const link=base+'#g='+code;
@@ -1005,36 +1047,77 @@ function shareReply(ev,code,nm,me){
 async function relayKeyOf(key){ const buf=await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ieum1|'+key));
   return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,32); }
 async function relayKey(ev){ return relayKeyOf(evKey(ev)); }
-async function relaySend(ev,code,nm,me){ const mem=ev.type==='memorial';
-  toast('이음으로 전달하는 중…');
+function refreshNotifyCard(ev,me){ const el=$('#notifycard'); const c=curEvent(); if(!el||!c||c.id!==ev.id||S.ui.tab!=='guest') return; el.outerHTML=notifyCard(ev,me,me.name); } // 카드만 갱신 — 입력 중인 값은 그대로
+async function relaySend(ev,nm,me,quiet){ const mem=ev.type==='memorial'; if(_snd===me.id) return; _snd=me.id; refreshNotifyCard(ev,me); // 전달 중 연속 탭 무시
+  if(!quiet) toast('이음으로 전달하는 중…');
+  let ok=false; const code=encodeGuestReply(ev,nm,me), at=me.recAt; save(); // 기록 고유번호·시각을 먼저 저장 — 다시 보내도 같은 내용(서버·명단에서 중복되지 않음)
   try{ const k=await relayKey(ev);
     const ctl=new AbortController(); const tm=setTimeout(()=>ctl.abort(),8000);
     const r=await fetch(RELAY.url+'/reply',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({k,code}),signal:ctl.signal}); clearTimeout(tm);
-    if(!r.ok) throw 0;
-    toast(`${ledgerName(ev)}에 기록했어요 ✓ — ${mem?'상주':'주최자'}가 이음을 열면 바로 보여요`);
-  }catch(e){ toast('직접 전달이 안 돼 공유로 전환할게요'); setTimeout(()=>shareReply(ev,code,nm,me),600); } }
-function mergeGuestReply(ev,o){ // #g= 딥링크·릴레이 공용 병합 (같은 값 재적용은 무해=멱등)
+      body:JSON.stringify({k,code}),signal:ctl.signal}); clearTimeout(tm); ok=r.ok;
+  }catch(e){}
+  _snd='';
+  if(ok){ if(me.recAt===at){ delete me.unsent; delete me.sendFail; } }
+  else if(me.recAt===at){ me.unsent=true; me.sendFail=true; }
+  save(); refreshNotifyCard(ev,me);
+  if(ok) toast(`${ledgerName(ev)}에 기록했어요 ✓ — ${mem?'상주':'주최자'}가 이음을 열면 바로 보여요`);
+  else if(!quiet) toast('아직 전달되지 않았어요 — 내 가계부에는 남아 있어요. 잠시 후 [다시 전달하기]를 눌러 주세요'); }
+let _retryAt=0;
+function relayRetry(){ if(!RELAY.url||Date.now()-_retryAt<60000) return; if(typeof TUT!=='undefined'&&TUT.on) return; _retryAt=Date.now(); // 전달에 실패했던 내 기록 — 앱을 다시 열거나 돌아오면 조용히 재시도
+  S.events.forEach(ev=>{ if(ev.role==='host'||!canDeliver(ev)) return; (ev.guests||[]).forEach(g=>{ if(g&&g.sendFail&&g.pay&&g.pay.amount!=null) relaySend(ev,g.name,g,true); }); }); }
+/* ---- 주최자: 받은 기록 합치기 (#g= 링크·릴레이 공용) ----
+   같은 사람인지는 이름이 아니라 기록 고유번호(i)로 판단 — 동명이인은 따로 적고, 같은 사람이 금액을 고쳐 보내면 그 줄을 고친다.
+   고유번호가 없는 옛 버전의 기록은 '이름+금액'이 같을 때만 같은 기록으로 본다(다르면 덮어쓰지 않고 새 줄 — 유실 금지). */
+function replySide(ev,o){ const A=ev.accounts||[]; const i=o.sd==null?-1:Number(o.sd), l=String(o.sl||'').trim();
+  if(i>=0&&A[i]&&l&&(A[i].label||'').trim()===l) return i;
+  if(l){ let j=A.findIndex(a=>a&&(a.label||'').trim()===l); if(j>=0) return j;
+    const sd=sideOfLabel(l); if(sd){ j=A.findIndex(a=>a&&(a.label||'').trim()===sd); if(j<0) j=A.findIndex(a=>a&&sideOfLabel(a.label)===sd); if(j>=0) return j; } }
+  return A.length>1?-1:0; } // 어느 쪽인지 모르면 짐작하지 않는다(명단에서 주최자가 고름)
+function mergeGuestReply(ev,o){
   if(!o||!o.n) return false;
   if(!(typeof TUT!=='undefined'&&TUT.on)) own(ev);
-  let g=ev.guests.find(x=>x.name===o.n);
-  if(!g){ g=mkGuest(o.n, o.rel||'지인', 0); ev.guests.push(g); } else if(g.unregistered) g.unregistered=false; // 이름을 밝힌 응답은 명단에 바로
-  if(o.a!=null){ g.pay={amount:Number(o.a)||0, source:o.m==='cash'?'manual':'app', method:o.m||'toss'}; }
+  const nm=String(o.n).trim(), amt=o.a!=null?(Number(o.a)||0):null, side=replySide(ev,o);
+  let g=o.i?ev.guests.find(x=>x.rid===o.i):null;
+  if(g){ if(o.t&&g.rt&&o.t<g.rt) return false; g.name=nm; } // 늦게 도착한 옛 기록은 무시
+  else { const same=ev.guests.filter(x=>(x.name||'').trim()===nm&&!x.rid);
+    g=(amt!=null&&same.find(x=>x.pay&&x.pay.amount===amt))||same.find(x=>!(x.pay&&x.pay.amount!=null))||null; // 이미 적어 둔 같은 기록 / 이름만 먼저 넣어 둔 하객
+    if(!g&&!o.i&&amt!=null) g=ev.guests.find(x=>(x.name||'').trim()===nm&&x.rid&&x.pay&&x.pay.amount===amt)||null; // 새 버전으로 이미 받은 것을 옛 링크로 다시 연 경우
+    if(!g){ g=mkGuest(nm, o.rel||'지인', side); ev.guests.push(g); } }
+  if(o.i) g.rid=o.i; if(o.t) g.rt=o.t;
+  if(g.unregistered) g.unregistered=false; // 이름을 밝힌 응답은 명단에 바로
+  if(side>=0&&!g.sideSet&&(o.sl||g.side==null)) g.side=side; // 주최자가 직접 고른 측은 바꾸지 않는다
+  if(amt!=null){ g.pay={amount:amt, source:o.m==='cash'?'manual':'app', method:o.m||'toss'}; }
   return true; }
 let _relayPullAt=0, _relayPullP=null, _relayForce=false;
+/* 사서함 1개 확인: 받기 → 합치기 → 이 기기에 저장 → '받았음' 확인(그때 서버에서 삭제). 저장 전에 끊기거나 저장이 실패하면 서버에 남아 있다가 다음에 다시 받는다.
+   m=마지막으로 다 받은 시점의 접수 표시(같으면 서버가 목록을 뒤지지 않음), seen=이미 합친 기록(삭제 전파가 늦어 다시 와도 건너뜀) */
+async function relayBox(ev,k,keys,force){ const M=S.meta; if(!M.relayMk)M.relayMk={}; if(!M.relaySeen)M.relaySeen={};
+  const seen=new Set(M.relaySeen[k]||[]), items=[]; let c='', m=null, n=0;
+  for(let i=0;i<30;i++){
+    const r=await fetch(RELAY.url+'/replies?k='+k+'&v=2'+(M.relayMk[k]?'&m='+encodeURIComponent(M.relayMk[k]):'')+(force?'&f=1':'')+(c?'&c='+encodeURIComponent(c):''));
+    if(!r.ok) return {n:0,fail:true,ok:true};
+    const j=await r.json();
+    if(Array.isArray(j)){ j.forEach(code=>items.push({c:code})); m=null; break; } // 옛 릴레이: 배열로 주고 이미 삭제함
+    (j.items||[]).forEach(x=>items.push(x)); m=j.m||null; c=j.cursor||''; if(!c) break; }
+  items.sort((a,b)=>(a.t||0)-(b.t||0)); // 온 순서대로
+  items.forEach(x=>{ const tag=x.id?x.id+'@'+(x.t||0):''; if(tag){ if(seen.has(tag)) return; seen.add(tag); }
+    try{ const o=JSON.parse(b64urlDec(x.c)); if(keys.includes(o.k)&&mergeGuestReply(ev,o)) n++; }catch(e){} });
+  if(!items.length&&(!m||m===M.relayMk[k])) return {n:0,ok:true};
+  if(seen.size) M.relaySeen[k]=[...seen].slice(-300);
+  if(!save()) return {n,ok:false,fail:true}; // 저장 실패 → 서버에서 지우지 않는다
+  const ids=items.map(x=>x.id).filter(Boolean); let acked=true;
+  for(let i=0;i<ids.length;i+=40){ try{ const r=await fetch(RELAY.url+'/replies/ack',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({k,ids:ids.slice(i,i+40)})}); if(!r.ok) acked=false; }catch(e){ acked=false; } }
+  if(acked&&m){ M.relayMk[k]=m; save(); }
+  return {n,ok:true}; }
 function relayPull(force){ if(!RELAY.url) return; // 호스트: 내 행사 사서함 확인 (20초 스로틀, force=수동)
-  if(_relayPullP){ if(force){ _relayForce=true; toast('확인하는 중이에요…'); } return _relayPullP; } // 진행 중이면 합류 — 사서함(읽기 1회 삭제)을 두 요청이 나눠 받지 않게
+  if(_relayPullP){ if(force){ _relayForce=true; toast('확인하는 중이에요…'); } return _relayPullP; } // 진행 중이면 합류
   if(!force && Date.now()-_relayPullAt<20000) return; _relayPullAt=Date.now(); _relayForce=!!force;
   _relayPullP=(async()=>{ let total=0, failed=0;
-    const hosts=S.events.filter(e=>e.role==='host'&&evHasContent(e)); const multi=hosts.length>1;
+    const hosts=S.events.filter(e=>e.role==='host'&&evHasContent(e)&&!e.demo&&!e.tut); const multi=hosts.length>1;
     for(const ev of hosts){
       try{ const keys=evKeys(ev); let n=0; // 현재 키 + 과거 키의 사서함을 모두 확인
-        for(const key of keys){ const k=await relayKeyOf(key);
-          const r=await fetch(RELAY.url+'/replies?k='+k); if(!r.ok){ failed++; continue; }
-          const arr=await r.json(); if(!Array.isArray(arr)||!arr.length) continue;
-          arr.forEach(code=>{ try{ const o=JSON.parse(b64urlDec(code));
-            if(keys.includes(o.k) && mergeGuestReply(ev,o)) n++; }catch(e){} }); }
-        if(n){ total+=n; save();
+        for(const key of keys){ try{ const r=await relayBox(ev,await relayKeyOf(key),keys,!!force); n+=r.n; if(r.fail) failed++; }catch(e){ failed++; } }
+        if(n){ total+=n;
           const a=document.activeElement, typing=!!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); // 장부 입력 중이면 DOM 교체로 입력값·키보드를 날리지 않는다
           if(typing){ try{ if(S.ui.tab==='host'&&(S.ui.hostTab||'setup')==='ledger'&&hostEvent()&&hostEvent().id===ev.id) updateHostLedgerUI(ev); }catch(e){} } else render();
           const who=multi?`「${evNamePlain(ev)||ev.date||'이름 없는 행사'}」 `:'';
@@ -1061,7 +1144,7 @@ ${dateText(ev)} · ${ev.venue}
 ${mem?'부고 확인·조의 전하기':'청첩장 확인·축의금 보내기'} ▸
 ${link}`; }
 async function shareEventSMS(ev){
-  const link=(await shortInviteLink(ev))||inviteLink(ev); const body=inviteSmsBody(ev,link);
+  const link=(await shortInviteLink(ev))||inviteLink(ev); markShared(ev); const body=inviteSmsBody(ev,link);
   if(isInApp()&&!isKakaoInApp()){ copy(body); toast('이 브라우저에선 문자앱 연결이 막혀 본문을 복사했어요 — 문자앱에 붙여넣으세요'); return; }
   if(!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)){ copy(body); toast('문자 본문을 복사했어요 — 폰에서 열면 문자앱으로 바로 보내져요'); return; }
   // 스킴 대입은 실패해도 throw하지 않음 → 이탈 이력으로 실패 감지 (토스 연결과 동일 패턴). 네이티브 앱은 플러그인이 sms:를 가로채 문자앱으로 넘긴다.
@@ -1142,7 +1225,7 @@ function acctCopyTrigger(ev,o){ if(!ev||ev.role==='host'||ev.demo||ev.tut) retur
 function copyGiftAcct(i){ const ev=curEvent(); if(!ev) return; const a=(ev.accounts||[]).filter(x=>x&&x.number)[i]; if(!a) return;
   copy(`${a.bank||''} ${a.number} ${a.holder||''}`.replace(/\s+/g,' ').trim());
   const on=acctCopyTrigger(ev,{acc:a,source:'card'});
-  toast(on?`계좌를 복사했어요 — 보내고 돌아오면 ${ledgerName(ev)} 기록을 도와드릴게요`:'계좌를 복사했어요');
+  toast(on?`계좌를 복사했어요 — 보내고 돌아오면 ${recName(ev)} 기록을 도와드릴게요`:'계좌를 복사했어요');
   if(on) render(); }
 function mcardOnCopy(d){ const text=String((d&&d.text)||'').slice(0,300).trim(); if(!text) return;
   if(document.visibilityState==='hidden') return; // 뱅킹앱 등 다른 앱 안의 복사(안드로이드 7~9는 백그라운드에서도 클립보드 변경이 옴)
@@ -1150,7 +1233,7 @@ function mcardOnCopy(d){ const text=String((d&&d.text)||'').slice(0,300).trim();
   const now=Date.now(); if(_mcLast.t===text&&now-_mcLast.at<2500) return; _mcLast={t:text,at:now};
   const hit=acctFromCopy(ev,text); if(!hit) return;
   if(!acctCopyTrigger(ev,{acc:hit.acc,source:'mcard'})) return;
-  if(nHas('IeumNative','invitationNotice')) nP('IeumNative','invitationNotice',{text:`계좌를 복사했어요 · 보내고 돌아오면 ${ledgerName(ev)} 기록을 도와드릴게요`}).catch(()=>{});
+  if(nHas('IeumNative','invitationNotice')) nP('IeumNative','invitationNotice',{text:`계좌를 복사했어요 · 보내고 돌아오면 ${recName(ev)} 기록을 도와드릴게요`}).catch(()=>{});
   try{ render(); }catch(e){} }
 function mcardOnLeave(d){ try{ const kind=String((d&&d.kind)||''); const id=String((d&&d.tag)||'').split('~')[0]||MCARD.evId; const ev=S.events.find(e=>e.id===id); if(!ev) return;
   if(kind==='pay'){ // 모청의 토스·카카오페이 송금 버튼 — 다녀오면 앱 안 송금과 같이 '보내셨나요?'
@@ -1194,11 +1277,11 @@ function inviteCardView(){ const ev=curEvent()||((BOOT_INVITE&&BOOT_INVITE.id===
     <p class="hero-msg serif">${(esc(ev.message||'').replace(/\n/g,'<br/>'))||(mem?'삼가 부고를 전해 드립니다.':'귀한 걸음으로 함께해 주세요.')}</p>
   </div>
   ${mu?`<button class="btn btn-primary mcard-cta" onclick="openMcard(curEvent())">${mem?'부고장 보기':'모바일 청첩장 보기'}</button><div class="mc-host">${esc(mcardHost(mu))}</div>`:''}
-  ${ask?`<button class="mc-ask" onclick="recordFromCard()">${mem?'조의를 전하셨나요?':'청첩장에서 마음 전하셨나요?'} <b>${ledgerName(ev)}에 남기기 ›</b></button>`:''}
+  ${ask?`<button class="mc-ask" onclick="recordFromCard()">${mem?'조의를 전하셨나요?':'청첩장에서 마음 전하셨나요?'} <b>${recName(ev)}에 남기기 ›</b></button>`:''}
   ${ev.venue?`<div class="row" style="margin:0 0 12px"><button class="btn btn-line btn-sm" onclick="openMapSheet()">${mem?'빈소 길찾기':'📍 길찾기'}</button></div>`:''}
   ${accts.length?`<details class="card giftcard"${GIFT_OPEN===ev.id?' open':''} ontoggle="GIFT_OPEN=this.open?'${ev.id}':null">
     <summary><b>마음 전하실 곳</b><span class="pc-ar">▾</span></summary>
-    ${accts.map((a,i)=>`<div class="giftrow"><div class="gr-l"><b>${esc((a.label||'').trim()||'받는 분')}</b>${(a.holder||'').trim()?`<small>${esc(a.holder.trim())}</small>`:''}<div class="gr-n">${esc((a.bank||'').trim())} ${esc(a.number)}</div></div><button class="minibtn" onclick="copyGiftAcct(${i})">복사</button></div>`).join('')}
+    ${acctGroups(ev).flatMap(g=>g.list).map(a=>`<div class="giftrow"><div class="gr-l"><b>${esc(acctWho(ev,a)||'받는 분')}</b>${(a.holder||'').trim()?`<small>${esc(a.holder.trim())}</small>`:''}<div class="gr-n">${esc((a.bank||'').trim())} ${esc(a.number)}</div></div><button class="minibtn" onclick="copyGiftAcct(${accts.indexOf(a)})">복사</button></div>`).join('')}
   </details>`:''}
   ${(pend||rec)?notifyCard(ev,me,nm):''}
   <button class="backbtn" style="display:block;margin:4px auto 12px;color:var(--muted)" onclick="openEvent('${ev.id}')">이음에서 자세히 보기 ›</button>
@@ -1259,9 +1342,48 @@ function exportFile(blob, fname, shareText, okMsg){
 /* ======================= 송금 ======================= */
 function tossLink(acc,amount){const num=(acc.number||'').replace(/[^0-9]/g,'');return `supertoss://send?bank=${encodeURIComponent(acc.bank)}&accountNo=${num}`+(amount?`&amount=${amount}`:'');}
 function copyAcct(acc){copy(`${acc.bank} ${acc.number} ${acc.holder}`);toast('계좌번호를 복사했어요');}
-function curAcct(){ const ev=curEvent(); if(!ev)return null; // 번호 있는 계좌만 — 상세 화면 필터와 동일 기준
-  const a=(ev.accounts||[]).filter(x=>x&&x.number);
-  return a[Math.min(S.ui.guestSession.acctIdx||0, Math.max(0,a.length-1))]||null; }
+/* ---- 받는 사람(v133) ---- 계좌 라벨 = '신랑측'·'신부측'(본인) 또는 '신랑측 아버지'처럼 측+관계.
+   번호 있는 계좌가 2개 이상이면 아무도 미리 고르지 않는다(첫 계좌=아버지가 기본이던 v132까지의 오송금 위험). 관계를 모르면 짐작하지 않고 예금주 이름만 보여 준다. */
+function dg(n){ return String(n||'').replace(/\D/g,''); }
+function acctList(ev){ return ((ev&&ev.accounts)||[]).filter(a=>a&&a.number); } // 번호 있는 계좌만
+function sideOfLabel(l){ l=String(l||''); return /신부|장모|장인/.test(l)?'신부측':/신랑/.test(l)?'신랑측':/상주/.test(l)?'상주측':''; }
+function samePerson(h,p){ h=String(h||'').replace(/\s/g,''); p=String(p||'').replace(/^故\s*/,'').replace(/\s/g,''); // 성을 뺀 이름(민준=김민준)까지
+  return !!(h&&p)&&(h===p||(p.length===2&&h.length===3&&h.endsWith(p))||(h.length===2&&p.length===3&&p.endsWith(h))); }
+function acctSide(ev,a){ const s=sideOfLabel(a.label); if(s) return s; if(ev.type==='memorial') return '상주측';
+  return samePerson(a.holder,ev.partyA)?'신랑측':samePerson(a.holder,ev.partyB)?'신부측':''; }
+function acctRole(ev,a){ const l=(a.label||'').trim(), sd=acctSide(ev,a); // '신랑'·'신부'(본인) / '아버지'·'어머니'… / 모르면 ''
+  if(/^(신랑|신부)(\s*본인)?$/.test(l)) return l.slice(0,2);
+  if(samePerson(a.holder,sd==='신랑측'?ev.partyA:sd==='신부측'?ev.partyB:'')) return sd.slice(0,2);
+  if(sideOfLabel(l)) return l.replace(/^(신랑|신부|상주)\s*(측|쪽|네)?\s*/,'').slice(0,8);
+  return /^(받는\s*분|계좌|혼주측?)?$/.test(l)?(/^혼주/.test(l)?'혼주':''):l.slice(0,8); }
+function acctWho(ev,a){ const r=acctRole(ev,a), sd=acctSide(ev,a); return /^(신랑|신부)$/.test(r)?r:sd?(r?sd.slice(0,2)+' '+r:sd):((a.label||'').trim()||r); }
+function acctGroups(ev){ const g=[]; acctList(ev).forEach(a=>{ const s=acctSide(ev,a); let x=g.find(y=>y.side===s); if(!x){ x={side:s,name:s,list:[]}; g.push(x); } x.list.push(a); });
+  const so=k=>k==='신랑측'?0:k==='신부측'?1:2, ro=r=>/^(신랑|신부)$/.test(r)?0:r==='아버지'?1:r==='어머니'?2:3; // 본인이 맨 위
+  g.sort((a,b)=>so(a.side)-so(b.side));
+  g.forEach(x=>{ if(!x.name){ const ls=[...new Set(x.list.map(a=>(a.label||'').trim()).filter(Boolean))]; x.name=ls.length===1?ls[0]:'그 외'; }
+    x.list=x.list.map((a,i)=>({a,i,r:ro(acctRole(ev,a))})).sort((p,q)=>p.r-q.r||p.i-q.i).map(o=>o.a); });
+  if(g.length===1) g[0].name='받는 분 선택'; return g; }
+function selAcct(ev){ const L=acctList(ev); if(L.length<2) return L[0]||null; const c=S.ui.guestSession.acctSel; return (c&&c.evId===ev.id&&L.find(a=>a.number===c.num))||null; }
+function curAcct(){ const ev=curEvent(); return ev?selAcct(ev):null; }
+function acctIndex(ev,a){ const A=(ev&&ev.accounts)||[]; const n=dg(a&&a.number); // 고른 계좌 → 행사 계좌 목록의 위치. 모르면 -1(측 미정)
+  if(n) return A.findIndex(x=>x&&dg(x.number)===n);
+  if(a&&a.label){ const i=A.findIndex(x=>x&&x.label===a.label); if(i>=0) return i; }
+  const L=acctList(ev); return L.length===1?A.indexOf(L[0]):(A.length>1?-1:0); }
+function acctLite(a){ return a?{label:String(a.label||'').slice(0,20), bank:String(a.bank||'').slice(0,20), number:String(a.number||'').slice(0,40), holder:String(a.holder||'').slice(0,20)}:{}; }
+function acctPickHTML(ev){ const L=acctList(ev); if(!L.length) return ''; const acc=selAcct(ev); const h=acc?(acc.holder||'').trim():''; const who=acc&&h?acctRole(ev,acc)&&acctWho(ev,acc):'';
+  return `${L.length>1?`<div class="sidepick" id="sidepick">${acctGroups(ev).map((g,i)=>`<button class="${acc&&g.list.includes(acc)?'on':''}" onclick="openSide(${i})">${esc(g.name)}${g.list.length>1?'<span class="sp-ar">▼</span>':''}</button>`).join('')}</div>`:''}
+    ${acc?`<div class="acct-to">받는 분 <b>${esc(h||(acc.label||'').trim())}</b>${who?` <span class="acct-role">${esc(who)}</span>`:''}${(acc.bank||'').trim()?` · ${esc(acc.bank.trim())}`:''}</div><div class="acct-no">${esc(acc.number)}</div>`
+      :`<div class="acct-to need">받는 분을 선택해 주세요</div>`}`; }
+function openSide(i){ const ev=curEvent(); const g=ev&&acctGroups(ev)[i]; if(!g) return; if(g.list.length===1) setAcct(acctList(ev).indexOf(g.list[0])); else openAcctSheet(i); }
+function openAcctSheet(i){ const ev=curEvent(); const g=ev&&acctGroups(ev)[i]; if(!g) return; const L=acctList(ev), cur=selAcct(ev);
+  let bg=document.getElementById('acctsheet'); if(!bg){ bg=document.createElement('div'); bg.id='acctsheet'; bg.className='sheet-bg'; bg.onclick=closeAcctSheet; document.body.appendChild(bg); }
+  bg.innerHTML=`<div class="sheet ppsheet" onclick="event.stopPropagation()">
+    <div class="secthead" style="margin-bottom:4px"><div class="t" style="font-size:18px">${g.side&&g.name===g.side?esc(g.side)+' · ':''}누구에게 보낼까요?</div></div>
+    ${g.list.map(a=>{ const r=acctRole(ev,a), h=(a.holder||'').trim(); return `<button class="acct-opt${a===cur?' on':''}" onclick="closeAcctSheet();setAcct(${L.indexOf(a)})">${r?`<span class="ao-r">${esc(r)}</span>`:''}<span class="ao-m"><b>${esc(h||(a.label||'').trim()||'계좌')}</b><small>${esc((a.bank||'').trim())} ${esc(a.number)}</small></span></button>`; }).join('')}
+    <button class="btn btn-ghost btn-sm" style="margin-top:12px" onclick="closeAcctSheet()">닫기</button>
+  </div>`; setTimeout(()=>bg.classList.add('show'),10); }
+function closeAcctSheet(){ const bg=document.getElementById('acctsheet'); if(!bg) return; bg.id=''; bg.classList.remove('show'); setTimeout(()=>{ try{ bg.remove(); }catch(e){} },220); }
+function needAcct(){ toast('받는 분을 먼저 선택해 주세요'); const el=$('#sidepick'); if(el){ el.classList.add('need'); try{ el.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} } }
 /* 하객이 받을 계좌를 직접 입력 (직접 추가한 행사 등 계좌가 비어있을 때) */
 function openGuestAcct(){ captureAmt(); S.ui.gacctOpen=true; render();
   setTimeout(()=>{ const el=$('#ga_num'); if(el){ try{ el.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} setTimeout(()=>el.focus(),300); } },60); }
@@ -1273,7 +1395,7 @@ function saveGuestAcct(){ const ev=curEvent(); if(!ev) return;
   if(slot){ slot.bank=gv('ga_bank')||slot.bank; slot.number=num; slot.holder=gv('ga_hold').trim()||slot.holder; }
   else { if(!ev.accounts) ev.accounts=[];
     ev.accounts.push({label:ev.type==='memorial'?'상주측':'받는분', bank:gv('ga_bank')||'카카오뱅크', number:num, holder:gv('ga_hold').trim()}); }
-  S.ui.gacctOpen=false; S.ui.guestSession.acctIdx=0; save(); render();
+  S.ui.gacctOpen=false; S.ui.guestSession.acctSel={evId:ev.id,num}; save(); render();
   toast('계좌를 저장했어요 — 이제 바로 보낼 수 있어요'); }
 function focusGname(){ const el=$('#gname'); if(el){ try{ el.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} setTimeout(()=>el.focus(),350); } }
 function payViaApp(method){ const ev=curEvent(); if(!ev)return;
@@ -1283,16 +1405,14 @@ function payViaApp(method){ const ev=curEvent(); if(!ev)return;
   if(!nm){toast('성함을 입력해 주세요');focusGname();return;}
   if(!amt){toast('보낼 금액을 입력하세요');return;}
   const acc=curAcct();
-  if(!acc && method!=='cash'){toast('받을 계좌를 먼저 입력해 주세요');openGuestAcct();return;}
+  if(!acc && method!=='cash'){ if(acctList(ev).length){ needAcct(); return; } toast('받을 계좌를 먼저 입력해 주세요');openGuestAcct();return;}
   own(ev); // 검증 통과 후에만 승격 (실패 탭이 데모를 승격시키지 않도록)
   S.ui.guestSession.name=nm;
   // 토스·카카오페이 딥링크는 취소·미완료가 흔함 → 기록은 복귀 후 '보냈어요' 확인을 받고 확정 (가짜 송금 기록 방지)
   const deferRecord=(method==='toss')||(method==='kakao'&&acc.kakaopay)||(method==='account'); // 계좌이체도 뱅킹앱에 다녀온 뒤 확인
-  if(deferRecord){ S.ui.guestSession.pendingPay={evId:ev.id, name:nm, amt, method, at:Date.now()}; S.ui.guestSession.draftAmt=null; save(); try{ nativeNotiSync(); }catch(e){} } // pendingPay는 ui 영역이라 save()의 변경 감지(events·people·settings)에 안 잡힘 → 리마인드 예약을 직접 갱신
+  if(deferRecord){ S.ui.guestSession.pendingPay={evId:ev.id, name:nm, amt, method, at:Date.now(), acct:acctLite(acc)}; S.ui.guestSession.draftAmt=null; save(); try{ nativeNotiSync(); }catch(e){} } // pendingPay는 ui 영역이라 save()의 변경 감지(events·people·settings)에 안 잡힘 → 리마인드 예약을 직접 갱신
   else {
-  let x=ev.guests.find(g=>g.name===nm); if(!x){x=mkGuest(nm,ev.myRelation||'지인',S.ui.guestSession.acctIdx||0);x.unregistered=true;ev.guests.push(x);}
-  x.pay={amount:amt, source:method==='cash'?'manual':'app', method};
-  ev.myGift=amt; S.ui.guestSession.draftAmt=null; save();
+  recordGift(ev,nm,amt,method,acc); S.ui.guestSession.draftAmt=null; save();
   }
   if(method==='toss'){
     if(isInApp()&&!isKakaoInApp()){ // 인스타·페북 등 웹뷰는 커스텀 스킴을 조용히 무시 — 시도 없이 정직하게
@@ -1321,11 +1441,10 @@ function confirmPendingPay(yes,notify){ const pp=S.ui.guestSession.pendingPay; i
   if(!yes||!ev){ save(); render(); if(!yes) toast('기록하지 않았어요 — 나중에 보내면 다시 눌러주세요'); return; }
   own(ev);
   const nm=(S.ui.guestSession.name||'').trim()||pp.name; S.ui.guestSession.name=nm; // 송금 후 이름을 고쳤어도 기록·알리기·화면(me)이 한 이름을 쓰게
-  let x=ev.guests.find(g=>g.name===nm); if(!x){x=mkGuest(nm,ev.myRelation||'지인',S.ui.guestSession.acctIdx||0);x.unregistered=true;ev.guests.push(x);}
-  x.pay={amount:pp.amt, source:'app', method:pp.method};
+  const x=recordGift(ev,nm,pp.amt,pp.method,pp.acct); S.ui.guestSession.draftAmt=null; const go=!!notify&&canDeliver(ev); if(go) _snd=x.id;
   const stay=S.ui.tab==='guest'&&S.ui.guestView==='card'&&S.ui.currentEventId===ev.id; // v131: 청첩장 화면에서 기록하면 그대로
-  ev.myGift=pp.amt; S.ui.currentEventId=ev.id; if(!stay) S.ui.guestView='detail'; S.ui.tab='guest'; save(); render(); toast(`${won(pp.amt)} 보냄으로 기록했어요`);
-  if(notify) setTimeout(notifyHost,200); else tiePop(ev); }
+  S.ui.currentEventId=ev.id; if(!stay) S.ui.guestView='detail'; S.ui.tab='guest'; save(); render(); toast(canDeliver(ev)?`${won(pp.amt)} 보냄으로 기록했어요`:`${won(pp.amt)} 보냄으로 가계부에 기록했어요 ✓`);
+  if(go) notifySoon(x,200); else if(!notify) tiePop(ev); }
 function payFallbackToAcct(ev){ const pp=S.ui.guestSession.pendingPay; if(!pp||pp.evId!==ev.id||pp.method!=='toss') return; // 토스가 안 열려 계좌 복사로 안내했으면 기록·팝업·주최자 장부도 '뱅킹앱'으로
   pp.method='account'; save(); const c=curEvent(); if(S.ui.tab==='guest'&&S.ui.guestView==='detail'&&c&&c.id===ev.id) render(); }
 function payMethodLabel(m){ return m==='toss'?'토스':m==='kakao'?'카카오페이':m==='account'?'뱅킹앱':'송금 앱'; }
@@ -1362,7 +1481,8 @@ function pendingPayPop(){ const pp=S.ui.guestSession.pendingPay; if(!pp) return;
     setTimeout(()=>bg.classList.add('show'),10); return; }
   bg.innerHTML=`<div class="sheet" onclick="event.stopPropagation()">
     <div class="secthead" style="margin-bottom:2px"><div class="t" style="font-size:15px">${payMethodLabel(pp.method)}에서 ${won(pp.amt)} 보내셨나요?</div></div>
-    <div class="tienote" style="margin:8px 0 12px"><b>보냈다면 ${ledgerName(ev)}에 기록해 주세요.</b></div>
+    ${pp.acct&&(pp.acct.holder||pp.acct.label)?`<div class="lblnote" style="margin:4px 0 0">받는 분 ${esc([(pp.acct.holder||pp.acct.label||'').trim(),(pp.acct.bank||'').trim(),(pp.acct.number||'').trim()].filter(Boolean).join(' · '))}</div>`:''}
+    <div class="tienote" style="margin:8px 0 12px"><b>보냈다면 ${recName(ev)}에 기록해 주세요.</b></div>
     <button class="btn btn-primary" onclick="closePayPop();confirmPendingPay(1,true)">${ledgerLabel(ev)}</button>
     <button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="closePayPop();payWatchReturn()">아직 안 보냈어요</button>
   </div>`;
@@ -1395,6 +1515,7 @@ function render(){
   $('#app').innerHTML =
       v==='invite' ? inviteView()
     : v==='handoff' ? handoffView()
+    : v==='rlink' ? rlinkView()
     : v==='restore' ? restoreView()
     : v==='import' ? importView()
     : v==='allev' ? allEventsView()
@@ -1504,11 +1625,12 @@ function shareFromHost(kind){ const ev=hostEvent(); if(!ev)return;
   if(!ev.partyA || !ev.date){ // 빈 청첩장 발송 방지
     toast('행사 정보(이름·날짜)를 먼저 입력해 주세요');
     hostFoldSet('info',true); render(); window.scrollTo(0,0); return; }
-  // 대규모 행사(FREE_GUESTS명+) 발송 게이트 — 장부 인원 기준. 오픈 수는 2차 전파로 부풀 수 있어 과금 근거로 쓰지 않음. 부고는 예외(장례 중 결제 UI 금지).
-  // v124: ① 첫 발송 전에 규모를 한 번 묻고 30명이 넘으면 그 자리에서 패스(첫 발송 땐 장부가 비어 이 게이트가 늘 빠졌음) ② 장부가 이미 30명 이상이면 새 발송에 패스 ③ 31번째 하객부터의 장부 잠금은 hostGuestsHTML
+  // 대규모 행사(FREE_GUESTS명 초과) 발송 게이트 — 장부 인원 기준. 오픈 수는 2차 전파로 부풀 수 있어 과금 근거로 쓰지 않음. 부고는 예외(장례 중 결제 UI 금지).
+  // v124: ① 첫 발송 전에 규모를 한 번 묻고 30명이 넘으면 그 자리에서 패스(첫 발송 땐 장부가 비어 이 게이트가 늘 빠졌음) ② 명단이 31명 이상이면 새 발송에 패스(v133: 30명까지 무료 — 명단 잠금과 같은 lockedCount 기준) ③ 31번째 하객부터의 장부 잠금은 hostGuestsHTML
   if(!hasPass(ev) && ev.type!=='memorial'){
-    if(!ev.scale && (ev.guests||[]).length<FREE_GUESTS){ openScaleSheet(kind); return; }
-    if(ev.scale==='big' || (ev.guests||[]).length>=FREE_GUESTS){ passTrack('bigEvent');
+    const over=lockedCount(ev)>0;
+    if(!ev.scale && !over){ openScaleSheet(kind); return; }
+    if(ev.scale==='big' || over){ passTrack('bigEvent');
       passPrompt(()=>shareFromHost(kind),`하객 ${FREE_GUESTS}명이 넘는 행사는 이음 패스로 보내요. 한 번 결제하면 발송·전체 명단·엑셀이 평생 열려요.`); return; } }
   reviewBump('send'); // 게이트를 통과한 실제 발송만 센다
   if(kind==='sms') shareEventSMS(ev); else shareEvent(ev); }
@@ -1581,7 +1703,7 @@ function hostView(){
     </div>
     <div class="row" style="margin-top:10px;align-items:stretch">
       <input id="hg_name" placeholder="하객 이름" style="flex:2">
-      ${ev.accounts.length>1?`<select id="hg_side" style="flex:1;max-width:34%">${ev.accounts.map((a,i)=>`<option value="${i}">${esc(a.label)}</option>`).join('')}</select>`:''}
+      ${sideOpts(ev).length>1?`<select id="hg_side" style="flex:1;max-width:34%">${sideOpts(ev).map(([l,i])=>`<option value="${i}">${esc(l)}</option>`).join('')}</select>`:''}
     </div>
     <button class="badge-add" style="margin-top:8px" onclick="addGuestInline()">＋ 하객 추가</button>
     ${ev.guests.some(x=>x.unregistered)?`
@@ -1647,16 +1769,20 @@ function hostView(){
   </div>`;
 }
 function exportXlsxGate(){ const ev=hostEvent(); if(ev&&ev.type==='memorial'){ exportLedgerXLSX(); return; } withPass('xlsx',exportLedgerXLSX); } // 부고는 결제 UI 금지 — 게이트 없이 바로
+const ACCT_LABELS=['신랑측','신부측','신랑측 아버지','신랑측 어머니','신부측 아버지','신부측 어머니']; // 하객 화면의 [신랑측][신부측] 버튼과 팝업이 이 라벨로 나뉜다
 function addHostAcct(){ const ev=hostEvent(); if(!ev) return; if((ev.accounts||[]).length>=6){ toast('계좌는 최대 6개까지예요'); return; }
   own(ev); ev.accounts.push({label:ev.type==='memorial'?'상주측':'혼주측', bank:'국민', number:'', holder:''}); save(); render(); }
 function delHostAcct(i){ const ev=hostEvent(); if(!ev||!ev.accounts[i]) return;
   if(ev.accounts[i].number && !confirm(`'${ev.accounts[i].label}' 계좌를 삭제할까요?`)) return;
-  own(ev); ev.accounts.splice(i,1); save(); render(); }
+  own(ev); const gone=ev.accounts.splice(i,1)[0]; const sd=sideOfLabel(gone.label); // 하객의 측은 계좌 위치로 적혀 있다 → 당겨진 만큼 고쳐 준다
+  (ev.guests||[]).forEach(g=>{ if(g.side>i) g.side--; else if(g.side===i) g.side=sd?ev.accounts.findIndex(a=>sideOfLabel(a.label)===sd):-1; }); save(); render(); }
+function setAcctLabel(i,v){ const ev=hostEvent(); if(v==='__'){ v=(prompt('표시할 이름을 입력해 주세요 (예: 신랑측 할머니)',ev.accounts[i].label)||'').trim().slice(0,20); if(!v){ render(); return; } } updAcct(i,'label',v); render(); }
 function acctEditor(i,a){
   const mem=(hostEvent()||{}).type==='memorial'; // 부고는 고정 계좌가 상주측 1개 → 두 번째부터 삭제 가능
   return `<div style="margin-top:10px">
     <div class="row" style="align-items:center">
-      <input style="max-width:46%;font-weight:600" value="${esc(a.label)}" placeholder="라벨 (예: ${mem?'상주측':'혼주측'})" onchange="updAcct(${i},'label',this.value)">
+      ${mem?`<input style="max-width:46%;font-weight:600" value="${esc(a.label)}" placeholder="라벨 (예: 상주측)" onchange="updAcct(${i},'label',this.value)">`
+      :`<select style="max-width:58%;font-weight:600" aria-label="누구 계좌인가요" onchange="setAcctLabel(${i},this.value)">${(ACCT_LABELS.includes(a.label)?ACCT_LABELS:[a.label,...ACCT_LABELS]).map(l=>`<option value="${esc(l)}" ${l===a.label?'selected':''}>${esc(/^신[랑부]측$/.test(l)?l+' (본인)':l==='혼주측'?'혼주측 — 누구인지 선택':l)}</option>`).join('')}<option value="__">직접 입력…</option></select>`}
       ${i>=(mem?1:2)?`<button class="btn btn-ghost btn-sm" style="max-width:70px" onclick="delHostAcct(${i})">삭제</button>`:''}
     </div>
     <div class="row" style="margin-top:5px">
@@ -1686,14 +1812,17 @@ function openKpGuide(){ _kpGuided=true; let bg=document.getElementById('kpguide'
   </div>`; setTimeout(()=>bg.classList.add('show'),10); }
 function closeKpGuide(){ const bg=document.getElementById('kpguide'); if(!bg) return; bg.classList.remove('show'); setTimeout(()=>{ try{ bg.remove(); }catch(e){} },220);
 }
+function sideOpts(ev){ const out=[]; (ev.accounts||[]).forEach((a,i)=>{ const l=((a&&a.label)||'').trim(); if(l&&!out.some(o=>o[0]===l)) out.push([l,i]); }); return out; } // 같은 라벨은 한 번만
+function hostSetSide(id,i){ const ev=own(hostEvent()); const x=ev.guests.find(g=>g.id===id); if(!x) return; x.side=Number(i); x.sideSet=true; save(); }
 function rowHost(ev,x){
   const p=x.pay||{};
   const src=p.amount!=null?(p.source==='app'?`<span class="pill pill-app">🔵 이음${p.method==='kakao'?'·카카오':p.method==='toss'?'·토스':''}</span>`:`<span class="pill pill-cash">${p.method==='cash'?'💵 현금':'✏️ 직접입력'}</span>`):'';
-  const sideLabel=ev.accounts[x.side]?ev.accounts[x.side].label:'';
+  const so=sideOpts(ev), sideLabel=ev.accounts[x.side]?(ev.accounts[x.side].label||'').trim():'';
+  const dup=ev.guests.filter(g=>g.name===x.name).length>1;
   return `<div class="grow">
     <div class="top">
-      <div><div class="nm">${esc(x.name)} <span style="font-weight:400;color:var(--muted);font-size:11px">· ${sideLabel} ${esc(x.relation)}</span></div>
-        <div class="meta" style="margin-top:5px"><span id="src-${x.id}">${src}</span></div></div>
+      <div><div class="nm">${esc(x.name)} <span style="font-weight:400;color:var(--muted);font-size:11px">· ${so.length>1?'':esc(sideLabel)} ${esc(x.relation)}</span>${dup?'<span class="dupnm">같은 이름</span>':''}</div>
+        <div class="meta" style="margin-top:5px">${so.length>1?`<select class="sidesel" aria-label="신랑측·신부측" onchange="hostSetSide('${x.id}',this.value)">${so.some(([l])=>l===sideLabel)?'':'<option value="-1" selected>측 선택</option>'}${so.map(([l,i])=>`<option value="${i}" ${l===sideLabel?'selected':''}>${esc(l)}</option>`).join('')}</select>`:''}<span id="src-${x.id}">${src}</span></div></div>
       ${x.unregistered?`<button class="minibtn" onclick="promote('${x.id}')">명단으로</button>`:`<button class="minibtn" onclick="delGuest('${x.id}')" style="color:var(--danger)">삭제</button>`}
     </div>
     <div class="amt">
@@ -1880,8 +2009,9 @@ const RIBBON=`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke
 function guestDetail(){
   const ev=curEvent(); if(!ev){S.ui.guestView='list';return guestList();}
   const c=cfg(ev); const nm=S.ui.guestSession.name||(S.settings&&S.settings.name)||''; const me=nm?ev.guests.find(x=>x.name===nm):null;
-  const accts=(ev.accounts||[]).filter(a=>a&&a.number); // 번호 없는 빈 계좌는 송금 UI에서 제외 (직접 추가 행사 등)
-  const idx=Math.min(S.ui.guestSession.acctIdx||0, Math.max(0,accts.length-1)); const acc=accts[idx];
+  const accts=acctList(ev); const acc=selAcct(ev); // 번호 없는 빈 계좌는 송금 UI에서 제외 (직접 추가 행사 등). 계좌가 여럿이면 고르기 전까지 acc=null
+  const _pp=S.ui.guestSession.pendingPay, _dr=draftFor(ev), _ra=me&&me.pay&&me.pay.amount!=null?me.pay.amount:null; // 금액 칸: 방금 입력한 값 → 기록한 금액 → 송금 대기 금액
+  const amtV=_dr||(_ra!=null?_ra:((_pp&&_pp.evId===ev.id&&_pp.amt)||''));
   return `
   <button class="backbtn" onclick="backToList()">‹ 내 경조사</button>
   <div class="hero${ev.type==='memorial'?' mem':''}">
@@ -1897,9 +2027,8 @@ function guestDetail(){
   ${reciCard(ev)}
   <div class="card">
     <h3>${ev.type==='memorial'?`${RIBBON} 마음 전하기 (${c.money})`:`💸 마음 전하기 (${c.money})`}</h3>
-    ${accts.length>1?`<div class="seg2">${accts.map((a,i)=>`<button class="${i===idx?'on':''}" onclick="setAcct(${i})">${esc(a.label)}</button>`).join('')}</div>`:''}
-    ${acc?`<div class="acct-to">받는 분 <b>${esc((acc.holder||'').trim()||(acc.label||'').trim())}</b>${(acc.bank||'').trim()?` · ${esc(acc.bank.trim())}`:''}</div>`:``}
-    ${acc?``
+    ${acctPickHTML(ev)}
+    ${accts.length?``
       :`<div class="note" style="margin-top:8px">받을 계좌가 아직 없어요 — 아래에 입력해 주세요.</div>
     <details id="gacct" style="margin-top:8px" ${S.ui.gacctOpen?'open':''} ontoggle="S.ui.gacctOpen=this.open">
       <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--primary-d)">＋ 받을 계좌 직접 입력</summary>
@@ -1913,13 +2042,13 @@ function guestDetail(){
     <label>보내는 분 성함</label>
     <input id="gname" placeholder="이름" value="${esc(nm)}" onchange="setGuestName(this.value)">
     <label>보낼 금액 <button class="minibtn" style="float:right;padding:4px 9px" onclick="openReco(curEvent().id)">${ev.type==='memorial'?'얼마가 적당할까요':'💡 얼마가 적당할까?'}</button></label>
-    <input id="sendamt" type="number" inputmode="numeric" placeholder="예: 100000" value="${me&&me.pay&&me.pay.amount!=null?me.pay.amount:(S.ui.guestSession.draftAmt||((S.ui.guestSession.pendingPay&&S.ui.guestSession.pendingPay.evId===ev.id)?S.ui.guestSession.pendingPay.amt:'')||'')}" oninput="amtPreview()">
+    <input id="sendamt" type="number" inputmode="numeric" placeholder="예: 100000" value="${esc(String(amtV))}" oninput="amtPreview()">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:7px">
       <div class="chips">${[50000,100000,150000,200000].map(a=>`<button class="chip" style="padding:5px 11px;font-size:12px" onclick="setAmt(${a})">${a/10000}만</button>`).join('')}</div>
-      <b id="amtPrev" style="font-size:13px;color:var(--primary-d)">${me&&me.pay&&me.pay.amount!=null?won(me.pay.amount):''}</b>
+      <b id="amtPrev" style="font-size:13px;color:var(--primary-d)">${Number(amtV)>0?won(Number(amtV)):''}</b>
     </div>
     <label style="margin-top:12px">보낼 방법</label>
-    ${acc?`
+    ${accts.length?`
     <details class="paycat" ${(S.ui.payCat||'bank')==='bank'?'open':''} ontoggle="if(this.open)S.ui.payCat='bank'">
       <summary><span class="pc-t"><b>${ev.type==='memorial'?'계좌이체':'🏦 계좌이체'}</b></span><span class="pc-ar">▾</span></summary>
       <div class="pc-body">
@@ -1930,7 +2059,7 @@ function guestDetail(){
       <summary><span class="pc-t"><b>${ev.type==='memorial'?'간편송금':'⚡ 간편송금'}</b><small>토스 · 카카오페이</small></span><span class="pc-ar">▾</span></summary>
       <div class="pc-body">
         <button class="btn btn-toss" onclick="payViaApp('toss')">토스로 보내기</button>
-        ${acc.kakaopay?`<button class="btn btn-kakao" style="margin-top:8px" onclick="payViaApp('kakao')">카카오페이로 보내기</button>`:''}
+        ${acc&&acc.kakaopay?`<button class="btn btn-kakao" style="margin-top:8px" onclick="payViaApp('kakao')">카카오페이로 보내기</button>`:''}
       </div>
     </details>`:`
     <details class="paycat" ${(S.ui.payCat||'bank')==='bank'?'open':''} ontoggle="if(this.open)S.ui.payCat='bank'">
@@ -1960,45 +2089,67 @@ function notifyCard(ev,me,nm){ // 명부 기록 — 항상 표시 (팝업을 놓
   const mem=ev.type==='memorial'; const c=cfg(ev); const hasPay=!!(me&&me.pay&&me.pay.amount!=null);
   const pp=S.ui.guestSession.pendingPay; const mine=(!hasPay&&pp&&pp.evId===ev.id)?pp:null; // 송금 앱에 다녀온 뒤 아직 기록 전
   const payTxt=hasPay?`${c.money} ${won(me.pay.amount)}${me.pay.method==='toss'?' (토스)':me.pay.method==='kakao'?' (카카오페이)':me.pay.method==='cash'?' (현금 전달)':''}`:'';
+  const dl=canDeliver(ev), host=mem?'상주':'주최자', busy=!!(hasPay&&me&&_snd===me.id), stuck=hasPay&&dl&&!!me.unsent&&!busy;
+  const note=!hasPay?(toLedger(ev)?(mem?'🕊️ <b>기록해야 상주가 알 수 있어요.</b>':'💞 <b>기록해야 주최자가 알 수 있어요.</b>'):'<b>기록하면 내 가계부에 남아요.</b>')
+    :busy?'<b>이음으로 전달하는 중…</b>'
+    :stuck?(me.sendFail?`<b>아직 ${host}에게 전달되지 않았어요.</b> 내 가계부에는 남아 있어요.`:`<b>한 번 더 눌러야 ${host}가 알 수 있어요.</b>`)
+    :toLedger(ev)?'✅ <b>명부에 기록했어요.</b>':'✅ <b>내 가계부에 기록했어요.</b>';
   return `<div class="card" id="notifycard">
     <h3>📒 ${ledgerLabel(ev)}</h3>
-    <div class="tienote" style="margin:6px 0 10px">${hasPay?'✅ <b>명부에 기록했어요.</b>':mem?'🕊️ <b>기록해야 상주가 알 수 있어요.</b>':'💞 <b>기록해야 주최자가 알 수 있어요.</b>'}</div>
-    ${hasPay?`<p class="sub" style="margin:0"><b>${esc(nm)}</b> · <b>${esc(payTxt)}</b></p>`
+    <div class="tienote" style="margin:6px 0 10px">${note}</div>
+    ${hasPay?`<p class="sub" style="margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span><b>${esc(nm)}</b> · <b>${esc(payTxt)}</b></span><button class="minibtn" onclick="openFixAmt()">금액 고치기</button></p>`
      :mine?`<p class="sub" style="margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span><b>${esc(nm||mine.name)}</b> · <b>${payMethodLabel(mine.method)}${mine.amt>0?' '+won(mine.amt):''}</b>${mine.amt>0?'':' · 금액 입력 전'}</span><button class="minibtn" onclick="confirmPendingPay(0)">안 보냈어요</button></p>`:''}
-    <button class="btn ${hasPay?'btn-ghost btn-sm':'btn-primary'}" style="margin-top:11px" onclick="recordAndNotify()">${hasPay?'다시 전달하기':ledgerLabel(ev)}</button>
+    ${hasPay&&!toLedger(ev)?`<button class="btn btn-ghost btn-sm" style="margin-top:11px" onclick="shareToHost()">${host}에게 카카오톡으로 알리기</button>`
+     :`<button class="btn ${hasPay&&!stuck?'btn-ghost btn-sm':'btn-primary'}" style="margin-top:11px" ${busy?'disabled':''} onclick="recordAndNotify()">${stuck&&!me.sendFail?ledgerLabel(ev):hasPay?'다시 전달하기':ledgerLabel(ev)}</button>`}
+    ${stuck&&me.sendFail?`<button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="shareToHost()">카카오톡으로 알리기</button>`:''}
   </div>`; }
+/* ---- 보낸 금액 고치기(v133): 내 가계부와 주최자 명부를 같은 줄에서 고친다(기록 고유번호가 같아 새 줄이 생기지 않음) ---- */
+function askFix(ev,me){ const t=Math.round(Number(($('#sendamt')||{}).value)||0); if(!(t>0)||!me||!me.pay||t===me.pay.amount||!draftFor(ev)) return false; openFixAmt(t); return true; } // 금액 칸을 고친 채 전달을 누른 경우
+function openFixAmt(pre){ const ev=curEvent(); const me=ev&&myRecord(ev); if(!me) return; let bg=document.getElementById('fixamt');
+  if(!bg){ bg=document.createElement('div'); bg.id='fixamt'; bg.className='sheet-bg'; bg.onclick=closeFixAmt; document.body.appendChild(bg); }
+  bg.innerHTML=`<div class="sheet ppsheet" onclick="event.stopPropagation()">
+    <div class="secthead" style="margin-bottom:2px"><div class="t" style="font-size:18px">보낸 금액 고치기</div></div>
+    <div class="lblnote" style="margin:4px 0 0">${esc(me.name)} · 지금 기록 ${won(me.pay.amount)}</div>
+    <label>보낸 금액</label><input id="fx_amt" type="number" inputmode="numeric" value="${pre||me.pay.amount}" oninput="fixPreview()" onfocus="ppFocus(this)">
+    <div style="text-align:right;margin-top:6px"><b id="fxPrev" style="font-size:15px;color:var(--primary-d)">${won(pre||me.pay.amount)}</b></div>
+    <button class="btn btn-primary" style="margin-top:11px" onclick="saveFixAmt()">이 금액으로 고치기</button>
+    <button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="closeFixAmt()">취소</button>
+  </div>`; setTimeout(()=>bg.classList.add('show'),10); }
+function fixPreview(){ const el=$('#fx_amt'), p=$('#fxPrev'); if(p) p.textContent=(el&&Number(el.value)>0)?won(Number(el.value)):''; }
+function closeFixAmt(){ const bg=document.getElementById('fixamt'); if(!bg) return; bg.id=''; bg.classList.remove('show'); setTimeout(()=>{ try{ bg.remove(); }catch(e){} },220); }
+function saveFixAmt(){ const ev=curEvent(); const me=ev&&myRecord(ev); if(!me){ closeFixAmt(); return; }
+  const v=Math.round(Number(($('#fx_amt')||{}).value)||0); if(!(v>0)){ toast('보낸 금액을 입력해 주세요'); return; }
+  closeFixAmt(); own(ev); me.pay.amount=v; me.recAt=Date.now(); ev.myGift=v; S.ui.guestSession.draftAmt=null; S.ui.guestSession.name=me.name;
+  const go=canDeliver(ev); if(go){ me.unsent=true; delete me.sendFail; _snd=me.id; } save(); render(); toast(`${won(v)}으로 고쳤어요 ✓`); if(go) notifySoon(me,200); }
 function recordAndNotify(){ const ev=curEvent(); if(!ev) return; // 기록이 없으면 입력칸(또는 대기 중 송금)의 금액으로 기록한 뒤 전달
   { const pp0=S.ui.guestSession.pendingPay; const typed0=Number($('#sendamt')&&$('#sendamt').value)||0; // v131: 모청·청첩장 화면 복사로 생긴 '금액 미정' 대기 → 금액·성함 시트
     if(pp0&&pp0.evId===ev.id&&!(pp0.amt>0)&&!typed0&&!guestRecorded(ev)){ pendingPayPop(); return; }
     if(!$('#sendamt')){ const rg=ev.guests.find(g=>g&&g.pay&&g.pay.amount!=null); // 청첩장 화면(입력칸 없음): 기록이 있으면 그 이름으로 다시 전달, 없으면 시트
-      if(rg){ S.ui.guestSession.name=rg.name; notifyHost(); return; } if(pp0&&pp0.evId===ev.id){ pendingPayPop(); return; } recordFromCard(); return; } }
+      if(rg){ if(!canDeliver(ev)&&!toLedger(ev)) return; S.ui.guestSession.name=rg.name; notifyHost(); return; } if(pp0&&pp0.evId===ev.id){ pendingPayPop(); return; } recordFromCard(); return; } }
   const nm=(S.ui.guestSession.name||($('#gname')&&$('#gname').value.trim())||(S.settings&&S.settings.name)||'').trim();
   if(!nm){ if(!$('#gname')){ const pq=S.ui.guestSession.pendingPay; if(pq&&pq.evId===ev.id){ pendingPayPop(); return; } if(!guestRecorded(ev)){ recordFromCard(); return; } openEvent(ev.id); return; } // 청첩장 화면: 시트나 상세로
     toast('성함을 입력해 주세요'); focusGname(); return; }
   const me=ev.guests.find(g=>g.name===nm);
-  if(me&&me.pay&&me.pay.amount!=null){ S.ui.guestSession.name=nm; notifyHost(); return; }
+  if(me&&me.pay&&me.pay.amount!=null){ S.ui.guestSession.name=nm; if(askFix(ev,me)) return; notifyHost(); return; }
   const pp=S.ui.guestSession.pendingPay; const mine=pp&&pp.evId===ev.id?pp:null;
   const typed=Number($('#sendamt')&&$('#sendamt').value)||0; const amt=typed||(mine?mine.amt:0); const fromPending=!typed&&!!mine;
   if(!amt){ toast('보낸 금액을 입력해 주세요'); const el=$('#sendamt'); if(el){ try{ el.focus(); }catch(e){} } return; }
   own(ev); S.ui.guestSession.name=nm;
-  let x=ev.guests.find(g=>g.name===nm); if(!x){ x=mkGuest(nm,ev.myRelation||'지인',S.ui.guestSession.acctIdx||0); x.unregistered=true; ev.guests.push(x); }
-  x.pay={amount:amt, source:'app', method:(mine&&(fromPending||mine.amt===amt)&&mine.method)||'account'}; ev.myGift=amt;
-  if(mine){ S.ui.guestSession.pendingPay=null; payWatchStop(); } S.ui.guestSession.draftAmt=null; save(); render();
-  setTimeout(notifyHost,150); }
+  const method=(mine&&(fromPending||mine.amt===amt)&&mine.method)||'account'; const x=recordGift(ev,nm,amt,method,(mine&&mine.acct)||selAcct(ev));
+  if(mine){ S.ui.guestSession.pendingPay=null; payWatchStop(); } S.ui.guestSession.draftAmt=null; const go=canDeliver(ev); if(go) _snd=x.id; save(); render();
+  if(go) notifySoon(x,150); else toast(toLedger(ev)?`${ledgerName(ev)}에 기록했어요`:`${won(amt)} 보냄으로 가계부에 기록했어요 ✓`); }
 /* ======================= 액션 ======================= */
 function updEv(k,v){const ev=own(hostEvent());const k0=evKey(ev);ev[k]=v;if(/^(partyA|partyB|date|venue)$/.test(k))noteKeyChange(ev,k0);save();if(k==='date'||k==='time')$('#ddayTop').textContent=dday(ev);}
 function setType(t){
   if(!TYPES[t])return;
-  const ev=own(hostEvent()); ev.type=t;
-  if(t==='memorial'){
-    const a0=ev.accounts[0]||{bank:'카카오뱅크',number:'',holder:''};
-    ev.accounts=[{...a0, label:'상주측'}];
-  }else{
-    if(!ev.accounts[0]) ev.accounts[0]={bank:'카카오뱅크',number:'',holder:''};
-    ev.accounts[0].label='신랑측';
-    if(!ev.accounts[1]) ev.accounts.push({label:'신부측',bank:'토스뱅크',number:'',holder:''});
-    else ev.accounts[1].label='신부측';
-  }
+  const ev=own(hostEvent()), was=ev.type; ev.type=t;
+  if((was==='memorial')!==(t==='memorial')){ // 결혼·화혼 ↔ 부고를 오갈 때만 계좌 구성이 바뀐다. 원래 계좌는 보관했다가 되돌리면 그대로 복원 (v132까지는 첫 계좌만 남고 사라졌다)
+    const cp=l=>(l||[]).map(a=>({...a})), K=ev.acctKeep||{}; const cur=cp(ev.accounts); let next;
+    if(t==='memorial'){ K.w=cur; next=K.m&&K.m.length?cp(K.m):[{...(cur.find(a=>dg(a.number))||cur[0]||{bank:'카카오뱅크',number:'',holder:''}), label:'상주측'}]; }
+    else { K.m=cur; next=K.w&&K.w.length?cp(K.w):cur.map((a,i)=>({...a,label:i===0?'신랑측':i===1?'신부측':'혼주측'}));
+      if(K.w) cur.forEach(a=>{ if(dg(a.number)&&!next.some(x=>dg(x.number)===dg(a.number))){ const e=next.find(x=>!dg(x.number)); if(e) Object.assign(e,a,{label:e.label}); else if(next.length<6) next.push({...a,label:'혼주측'}); } }); // 부고에서 새로 넣은 번호
+      if(!next[0]) next.push({label:'신랑측',bank:'카카오뱅크',number:'',holder:''}); if(!next[1]) next.push({label:'신부측',bank:'토스뱅크',number:'',holder:''}); }
+    ev.accounts=next; ev.acctKeep=K; }
   save();render();toast(TYPES[t].label+'(으)로 변경');
 }
 function updAcct(i,f,v){const ev=own(hostEvent());ev.accounts[i][f]=v;save();}
@@ -2042,13 +2193,15 @@ function toggleCash(id){const ev=own(hostEvent());const x=ev.guests.find(g=>g.id
   if(x.pay.method==='cash'){x.pay.method='manual';} else {x.pay.method='cash'; x.pay.source='manual';} save();updateHostLedgerUI(hostEvent(),x);}
 function promote(id){const x=hostEvent().guests.find(g=>g.id===id);if(!x)return;x.unregistered=false;save();render();toast('명단으로 옮겼어요');}
 
-function captureAmt(){ const el=$('#sendamt'); if(el) S.ui.guestSession.draftAmt=el.value; } // 재렌더 시 금액 유실 방지
+function setDraft(v){ S.ui.guestSession.draftAmt=v; S.ui.guestSession.draftEv=S.ui.currentEventId; } // v133: 어느 행사에 적던 금액인지 함께 — 다른 행사 칸에 나타나지 않게
+function draftFor(ev){ const g=S.ui.guestSession; return ev&&g.draftEv===ev.id?(g.draftAmt||''):''; }
+function captureAmt(){ const el=$('#sendamt'); if(el) setDraft(el.value); } // 재렌더 시 금액 유실 방지
 function setGuestName(v){captureAmt();S.ui.guestSession.name=v.trim();save();render();}
 function setAmt(v){ const el=$('#sendamt'); if(el){ el.value=v; amtPreview(); } }
 function amtPreview(){ const el=$('#sendamt'), p=$('#amtPrev'); if(!el||!p) return;
-  S.ui.guestSession.draftAmt=el.value;
+  setDraft(el.value);
   const n=Number(el.value); p.textContent = n>0 ? won(n) : ''; }
-function setAcct(i){captureAmt();S.ui.guestSession.acctIdx=i;save();render();}
+function setAcct(i){ const ev=curEvent(); const a=ev&&acctList(ev)[i]; if(!a) return; captureAmt(); S.ui.guestSession.acctSel={evId:ev.id,num:a.number}; save(); render(); }
 
 /* ======================= 집계 ======================= */
 function ledgerStats(ev){let total=0,appSum=0,manualSum=0,paid=0;
@@ -2092,6 +2245,7 @@ function ledgerView(){ const s=myStats();
   return `
   <div class="listhead"><div class="t serif">품앗이 가계부</div></div>
   ${ledgerChips('all')}
+  <button class="btn btn-primary" id="led-add" style="margin:0 0 12px" onclick="openPersonAdd('ledger')">＋ 기록 추가</button>
   <div class="card reco-cta" onclick="openPeople()" style="border-color:var(--sage)">
     <div class="rc-ic">🔎</div>
     <div class="rc-tx"><div class="rc-t" style="color:var(--sage-d)">주고받은 사람</div></div>
@@ -2138,7 +2292,8 @@ function txView(){ const f=S.ui.txFilter||'all', per=S.ui.txPeriod||'3m';
   <div class="card"><div class="glist">${list.map(txRow).join('')||'<div class="empty">이 기간에는 내역이 없어요.</div>'}</div></div>`;
 }
 /* ---- 주고받은 사람: 직접 추가 화면 ---- */
-function openPersonAdd(){ S.ui.paDraft={rel:'친구'}; S.ui.guestView='personadd'; save(); render(); window.scrollTo(0,0); }
+function paBack(){ if(S.ui.paFrom==='ledger') setGuestTab('ledger'); else openPeople(); } // 들어온 곳으로
+function openPersonAdd(from){ S.ui.paFrom=from==='ledger'?'ledger':''; S.ui.paDraft={rel:'친구'}; S.ui.guestView='personadd'; save(); render(); window.scrollTo(0,0); }
 function paCapture(){ const d=S.ui.paDraft||{}; d.name=gv('pa_name'); d.type=gv('pa_type'); d.date=gv('pa_date'); d.label=gv('pa_label'); d.amt=gv('pa_amt'); S.ui.paDraft=d; }
 function paRelSet(r){ paCapture(); S.ui.paDraft.rel=r; render(); }
 function savePersonAdd(dir){ paCapture(); const d=S.ui.paDraft;
@@ -2149,11 +2304,11 @@ function savePersonAdd(dir){ paCapture(); const d=S.ui.paDraft;
   const amt=Number(d.amt);
   if(dir&&amt>0){ p.items.push({id:uid('pi'),dir,amount:amt,label:(d.label||'').trim()||d.type||'경조사',date:d.date||todayStr()}); }
   else if(dir&&!(amt>0)){ toast('금액을 입력해 주세요'); return; }
-  S.ui.personName=nm; S.ui.guestView='person'; save(); render(); window.scrollTo(0,0);
+  S.ui.personName=nm; S.ui.guestView=(dir&&S.ui.paFrom==='ledger')?'ledger':'person'; save(); render(); window.scrollTo(0,0); // 가계부에서 추가했으면 합계·최근 내역이 보이는 가계부로
   toast(dir?(dir==='gave'?'보낸 내역으로 추가했어요':'받은 내역으로 추가했어요'):'사람을 추가했어요 — 이력을 입력해 보세요'); }
 function personAddView(){ const d=S.ui.paDraft||{};
-  return `<button class="backbtn" onclick="openPeople()">‹ 주고받은 사람</button>
-  <div class="listhead"><div class="t serif">직접 추가하기</div></div>
+  return `<button class="backbtn" onclick="paBack()">‹ ${S.ui.paFrom==='ledger'?'품앗이 가계부':'주고받은 사람'}</button>
+  <div class="listhead"><div class="t serif">${S.ui.paFrom==='ledger'?'기록 추가':'직접 추가하기'}</div></div>
   <div class="card">
     <label style="margin-top:0">이름</label><input id="pa_name" placeholder="이름" value="${esc(d.name||'')}">
     <label>관계</label>
@@ -2288,6 +2443,26 @@ async function shareTransferLink(){ try{
   else { copy(link); toast('복원 링크를 복사했어요 — 카카오톡 나에게 보내기로 새 폰에 전달하세요'); }
   if(S.meta){ S.meta.lastBackupAt=Date.now(); S.meta.dirty=0; save(); }
 }catch(e){ toast('링크 생성에 실패했어요 — 파일 백업을 이용해 주세요'); } }
+/* 서버의 임시 백업 받기(v133): 받자마자 지우지 않고(v=2) 적용이 끝난 뒤 지운다 → 도중에 끊기거나 취소해도 7일 안에는 같은 링크로 다시 받을 수 있다 */
+function takeTransfer(k,msg){ msg=msg||{}; return fetch(RELAY.url+'/backup?k='+encodeURIComponent(k)+'&v=2').then(r=>r.ok?r.json():null).then(o=>{
+    if(!o||!o.j){ toast(msg.gone||'이전 링크가 만료됐어요 — 파일 백업을 이용해 주세요'); return false; }
+    let p=null; try{ const c=String(o.j); const body=c.slice(1); p=parseBackup(c[0]==='z'?lzwDec(body):b64urlDec(body)); }catch(e){}
+    if(!p){ toast(msg.bad||'이전 링크가 손상됐어요'); return false; }
+    p.rcode=k; handleIncomingBackup(p); return true;
+  }).catch(()=>{ toast(msg.net||'이전 링크를 여는 데 실패했어요 — 네트워크를 확인하고 링크를 다시 눌러 주세요'); return false; }); }
+function transferDone(k){ try{ fetch(RELAY.url+'/backup/ack',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({k})}).catch(()=>{}); }catch(e){} }
+/* 카카오톡 안에서 이전 링크를 열면 '카카오톡 속 화면'에 복원돼 이음 앱에는 들어가지 않고 링크만 소모됐다 → 어디에 복원할지 먼저 고른다 */
+function rlinkView(){ const k=S.ui.rlink; if(!k){ S.ui.guestView='list'; return guestList(); } const and=/Android/i.test(navigator.userAgent);
+  const app=`intent://shin-nyum.github.io/ieum/index.html?r=${encodeURIComponent(k)}#Intent;scheme=https;package=kr.ieum.app;S.browser_fallback_url=${encodeURIComponent('https://play.google.com/store/apps/details?id=kr.ieum.app')};end`;
+  return `<div class="listhead"><div class="t serif">기록 옮기기</div></div>
+  <div class="card">
+    <h3>어디로 옮길까요?</h3>
+    ${and?`<a class="btn btn-primary" style="margin-top:12px;display:block;text-align:center;text-decoration:none" href="${app}">이음 앱으로 옮기기</a>`:''}
+    <button class="btn ${and?'btn-ghost btn-sm':'btn-primary'}" style="margin-top:9px" onclick="rlinkHere()">지금 이 화면에 옮기기</button>
+    <div class="note" style="margin-top:12px">지금 화면은 ${isKakaoInApp()?'카카오톡':'다른 앱'} 안에서 열린 화면이에요. 여기에 옮기면 ${and?'이음 앱에는':'다른 브라우저에는'} 보이지 않아요.</div>
+    <button class="backbtn" style="margin-top:8px" onclick="S.ui.rlink=null;setGuestTab('list')">나중에</button>
+  </div>`; }
+function rlinkHere(){ const k=S.ui.rlink; if(!k) return; toast('가져오는 중…'); takeTransfer(k).then(ok=>{ if(ok){ S.ui.rlink=null; save(); } }); }
 function handleIncomingBackup(p){ // 새 기기가 비어 있으면 자동 적용, 아니면 병합/교체 선택
   const empty=!S.events.filter(evHasContent).length && !(S.people||[]).length;
   PENDING_RESTORE=p; S.ui.entered=true;
@@ -2296,24 +2471,42 @@ function handleIncomingBackup(p){ // 새 기기가 비어 있으면 자동 적�
 function evKey(e){ return [e.partyA,e.partyB,e.date,e.venue].join('|'); }
 function evKeys(e){ return [...new Set([evKey(e), ...((e&&e.altKeys)||[])])]; } // 현재 키 + 초대장을 보낸 뒤 바뀐 과거 키 — 하객이 가진 키로 온 기록을 놓치지 않게
 function noteKeyChange(ev,k0){ const k=evKey(ev); if(!k0||k0===k||k0==='|||') return; // 이름·일시·장소가 바뀌었고 이미 공유·기록이 있던 행사면 옛 키를 보존
-  if(!(ev.shortInv||(ev.guests||[]).length||(ev.altKeys||[]).length)) return;
+  if(!(ev.shortInv||ev.sharedAt||(ev.guests||[]).length||(ev.altKeys||[]).length)) return;
   ev.altKeys=[...new Set([...(ev.altKeys||[]),k0])].filter(x=>x!==k).slice(-6); }
 function evHasContent(e){ return !!(e.partyA||e.partyB||e.date||e.venue||(e.guests&&e.guests.length)||e.myGift||e.thanksPhoto); }
-function applyRestore(mode){ const p=PENDING_RESTORE; if(!p)return;
+/* 같은 행사 합치기: 이 기기의 값을 우선하고 빈 칸만 채운다. 하객은 id → 기록 고유번호 → 이름+금액 순으로 1:1 대조해 없는 사람만 추가. → 추가된 하객 수 */
+function mergeEventInto(m,e){ let add=0; const blank=v=>v==null||v===''||v===0||(Array.isArray(v)&&!v.length);
+  if(!(m.accounts||[]).some(a=>dg(a&&a.number))&&(e.accounts||[]).some(a=>dg(a&&a.number))) m.accounts=e.accounts.map(a=>({...a})); // 계좌는 이 기기에 하나도 없을 때만 — 바꾼 계좌 옆에 옛 번호가 되살아나지 않게
+  const A=m.accounts||[], side=i=>{ const a=(e.accounts||[])[i]; if(!a) return A.length>1?-1:0; const n=dg(a.number); let j=n?A.findIndex(x=>dg(x.number)===n):-1;
+    if(j<0) j=A.findIndex(x=>x.label===a.label); if(j<0&&sideOfLabel(a.label)) j=A.findIndex(x=>sideOfLabel(x.label)===sideOfLabel(a.label)); return j; };
+  const amt=g=>g.pay&&g.pay.amount!=null?g.pay.amount:null, used=new Set(), G=m.guests||(m.guests=[]), B=(e.guests||[]).filter(g=>g&&typeof g==='object'), pair=new Map();
+  [(x,g)=>x.id===g.id,(x,g)=>!!g.rid&&x.rid===g.rid,(x,g)=>x.name===g.name&&amt(x)===amt(g)&&!(x.rid&&g.rid),(x,g)=>x.name===g.name&&(amt(x)==null||amt(g)==null)&&!(x.rid&&g.rid)]
+    .forEach(f=>B.forEach(g=>{ if(pair.has(g)) return; const x=G.find(y=>!used.has(y)&&f(y,g)); if(x){ used.add(x); pair.set(g,x); } }));
+  B.forEach(g=>{ const x=pair.get(g); if(!x){ G.push({...g,side:side(g.side)}); add++; return; }
+    if(amt(x)==null&&amt(g)!=null) x.pay={...g.pay}; ['relation','rid','rt','recAt'].forEach(k=>{ if(blank(x[k])&&!blank(g[k])) x[k]=g[k]; }); if(!(x.side>=0)&&!x.sideSet) x.side=side(g.side); });
+  Object.keys(e).forEach(k=>{ if(/^(id|role|guests|accounts|altKeys|demo|tut|draft)$/.test(k)) return; if(blank(m[k])&&!blank(e[k])) m[k]=e[k]; });
+  if(m.role==='host'){ const k=evKey(m); const al=[...new Set([...evKeys(e),...(m.altKeys||[])])].filter(x=>x!==k&&x!=='|||').slice(-6); if(al.length) m.altKeys=al; }
+  return add; }
+function applyRestore(mode){ const p=PENDING_RESTORE; if(!p)return; const st={ev:0,g:0,pp:0,it:0};
   if(mode==='replace'&&(S.events.length||S.people.length)){
     if(!confirm(`현재 기기의 경조사 ${S.events.length}건·사람 ${S.people.length}명이 백업 내용으로 교체(삭제)됩니다.\n두 기기 데이터를 합치려면 '병합'을 이용하세요.\n\n계속할까요?`)) return; }
   try{ idbSet('pre-restore', JSON.stringify(coreData())); }catch(e){} // 복원 직전 안전 스냅샷
   const _pk={pid:S.settings.pid, premium:S.settings.premium, src:S.settings.premiumSrc}, _had=premiumOk(); // 이 기기의 유효한 패스 토큰
   if(mode==='replace'){ S.events=p.events; S.people=p.people; S.settings={...S.settings,...p.settings}; if(p.theme)S.ui.theme=p.theme; }
   else { // merge: 같은 행사/사람은 유지, 새 것만 추가
-    // 빈 초안(evKey '|||')은 중복 판정에서 제외 — 새 기기의 자동 생성 초안이 백업 장부를 삼키지 않도록
-    const have=new Set(S.events.filter(evHasContent).map(evKey));
+    // 같은 행사면 하객 명단·빈 칸까지 합친다 (v132까지는 행사 키만 같으면 백업의 명단을 통째로 건너뛰어 하객이 빠졌다). 빈 초안(evKey '|||')은 중복 판정에서 제외
+    const host=x=>x.role==='host';
     p.events.forEach(e=>{ if(!evHasContent(e)) return;               // 내용 없는 초안은 가져오지 않음
-      if(!have.has(evKey(e))){ S.events.push(e); have.add(evKey(e)); } });
+      const ks=evKeys(e).filter(k=>k!=='|||'), hit=x=>evHasContent(x)&&evKeys(x).some(k=>ks.includes(k));
+      const m=S.events.find(x=>host(x)===host(e)&&hit(x))||S.events.find(x=>host(x)===host(e)&&x.id===e.id&&String(e.id).length>6);
+      if(m){ st.g+=mergeEventInto(m,e); return; }
+      if(host(e)) S.events=S.events.filter(x=>host(x)||guestRecorded(x)||!hit(x)); // 새 폰에서 내 청첩장 링크를 먼저 열어 생긴 하객용 사본이 주최자 명단을 가리지 않게
+      else if(!guestRecorded(e)&&S.events.some(x=>host(x)&&hit(x))) return;
+      S.events.push(e); st.ev++; });
     p.people.forEach(np=>{ const mine=S.people.find(x=>x.name===np.name);
-      if(!mine){ S.people.push(np); return; }
+      if(!mine){ S.people.push(np); st.pp++; return; }
       const ids=new Set((mine.items||[]).map(i=>i.id));
-      (np.items||[]).forEach(it=>{ if(!ids.has(it.id)) mine.items.push(it); }); });
+      (np.items||[]).forEach(it=>{ if(!ids.has(it.id)){ mine.items.push(it); st.it++; } }); if(!mine.relation&&np.relation) mine.relation=np.relation; });
     if(!_had&&p.settings&&p.settings.pid&&p.settings.premium){ S.settings.pid=p.settings.pid; S.settings.premium=p.settings.premium; if(p.settings.premiumSrc) S.settings.premiumSrc=p.settings.premiumSrc; } // 결제한 패스(서명 토큰)는 병합·기기 이전에서도 따라온다 (v122 이전엔 교체 복원에서만 유지)
   }
   if(!premiumOk()){ if(_had){ S.settings.pid=_pk.pid; S.settings.premium=_pk.premium; if(_pk.src) S.settings.premiumSrc=_pk.src; else delete S.settings.premiumSrc; } else if(S.settings.premium){ delete S.settings.premium; delete S.settings.premiumSrc; } } // 백업의 패스가 유효하지 않으면 원래 토큰을 지킨다
@@ -2321,8 +2514,11 @@ function applyRestore(mode){ const p=PENDING_RESTORE; if(!p)return;
   try{ if(!(typeof TUT!=='undefined'&&TUT.on)) cleanupDemo(); }catch(_){} // 구 백업에 실려온 데모 정리
   PENDING_RESTORE=null; S.ui.guestView='list';
   if(S.meta){ S.meta.lastBackupAt=Date.now(); S.meta.dirty=0; }
-  save(); applyTheme(); render(); window.scrollTo(0,0);
-  toast(mode==='replace'?'백업으로 복원했어요':'백업을 병합했어요');
+  if(S.meta){ delete S.meta.relayMk; delete S.meta.relaySeen; } // 명단이 바뀌었으니 사서함은 처음부터 다시 확인
+  const ok=save(); applyTheme(); render(); window.scrollTo(0,0);
+  if(ok&&p.rcode) transferDone(p.rcode); // 기기 이전: 이 기기에 저장까지 끝난 뒤에만 서버의 임시 백업을 지운다
+  const got=[st.ev&&`경조사 ${st.ev}건`,st.g&&`하객 ${st.g}명`,st.pp&&`사람 ${st.pp}명`,st.it&&`내역 ${st.it}건`].filter(Boolean);
+  toast(mode==='replace'?'백업으로 복원했어요':got.length?`백업을 합쳤어요 — ${got.join(' · ')} 추가`:'백업을 합쳤어요 — 이미 모두 들어 있어요');
 }
 function cancelRestore(){ PENDING_RESTORE=null; S.ui.guestView='list'; save(); render(); }
 function restoreView(){ const p=PENDING_RESTORE; if(!p){ S.ui.guestView='list'; return guestList(); }
@@ -2337,7 +2533,7 @@ function restoreView(){ const p=PENDING_RESTORE; if(!p){ S.ui.guestView='list'; 
       <div class="stat"><div class="v">${mine}</div><div class="k">현재 기기 데이터</div></div>
     </div>
     <div class="stack" style="margin-top:14px">
-      ${mine?`<button class="btn btn-primary" onclick="applyRestore('merge')">병합 — 기존 데이터에 새 항목만 추가 (권장)</button>
+      ${mine?`<button class="btn btn-primary" onclick="applyRestore('merge')">합치기 — 지금 기록에 빠진 것만 추가 (권장)</button>
       <button class="btn btn-ghost" onclick="applyRestore('replace')">전체 교체 — 현재 데이터를 지우고 덮어쓰기</button>`
       :`<button class="btn btn-primary" onclick="applyRestore('replace')">복원하기</button>`}
       <button class="btn btn-ghost btn-sm" onclick="cancelRestore()">취소</button>
@@ -2391,7 +2587,7 @@ const DOCS={
    - 공유 시 카카오 등 해당 서비스의 정책이 적용됩니다.
    - (이용자가 실행할 때만) 아래 내용이 전달 서버(Cloudflare Workers)를 경유합니다. 마케팅·분석에 쓰지 않으며 기간이 지나면 자동 삭제됩니다.
      · 초대장·부고 링크 보내기 → 초대장 내용(이름·일시·장소·인사말·표시할 계좌) · 최대 400일 · 링크를 아는 사람이 열람
-     · 축의금 명부에 기록하기 → 기록 내용(성함·금액) · 30일 · 주최자가 받으면 즉시 삭제
+     · 축의금 명부에 기록하기 → 기록 내용(성함·관계·금액·보낸 방법·신랑측/신부측 구분) · 30일 · 주최자가 받으면 즉시 삭제
      · 링크로 기기 옮기기 → 가계부 전체(압축, 사진 제외) · 7일 · 받으면 즉시 삭제
      · 모바일청첩장 자동 인식 → 붙여넣은 청첩장 주소(URL)로 이음 릴레이 서버가 페이지를 대신 읽어 옴 · 보관 안 함
    - 초대장·이전 링크는 코드를 아는 사람이면 열 수 있으니 의도한 상대에게만 보내주세요. 즉시 삭제 요청: sfmi1952@gmail.com
@@ -2504,7 +2700,7 @@ function startPassPayment(method){
     });
   }catch(e){ toast('결제 초기화 실패'); } });
 }
-const FREE_GUESTS=30; // 무료 행사 규모 — 장부 30명 이상 행사의 새 발송은 패스 (장부 인원 기준 · 부고 제외)
+const FREE_GUESTS=30; // 무료 행사 규모 — 30명까지 무료, 31명부터 새 발송·명단에 패스 (장부 인원 기준 · 부고 제외)
 /* 패스 무결성: premium은 기기 무관 서명 토큰(_psig) — localStorage 평문 조작으로는 활성화 불가.
    (클라이언트 앱 특성상 절대 방어는 아니며 '캐주얼 변조 차단' 목적. 부여는 결제 경로/개발자 grantPremium()만) */
 const PASS_SALT='ieum.p1.9f3ad2c1e7';
@@ -2562,7 +2758,7 @@ function passPrompt(cont,note){ _passCont=cont||null; _payPick=null; passTrack('
       <div style="font-weight:700;font-size:16px">이음 패스</div>
       <div style="font-size:14px">${payFree()?`<s style="color:var(--muted)">${PASS_PRICE}</s> <b style="color:var(--ok)">테스터 무료</b>`:`<b>${passPriceLabel()}</b> <span style="color:var(--muted);font-size:12px">· 한 번 결제 · 평생</span>`}</div>
     </div>
-    <p class="sub" style="margin:6px 0 12px">${_memo?`딱 한 번 결제하면 <b>모든 행사</b>에서 <b>엑셀 내보내기</b>가 평생 열려요 (결혼식 등 하객 ${FREE_GUESTS}명 이상 발송 포함).`:`딱 한 번 결제하면 <b>모든 행사</b>에서 <b>하객 ${FREE_GUESTS}명 넘는 행사의 발송·전체 명단</b>와 <b>엑셀 내보내기</b>가 평생 열려요.`} 백업·기기 이전에도 유지됩니다.</p>
+    <p class="sub" style="margin:6px 0 12px">${_memo?`딱 한 번 결제하면 <b>모든 행사</b>에서 <b>엑셀 내보내기</b>가 평생 열려요 (결혼식 등 하객 ${FREE_GUESTS}명 넘는 행사의 발송 포함).`:`딱 한 번 결제하면 <b>모든 행사</b>에서 <b>하객 ${FREE_GUESTS}명 넘는 행사의 발송·전체 명단</b>와 <b>엑셀 내보내기</b>가 평생 열려요.`} 백업·기기 이전에도 유지됩니다.</p>
     ${note?`<div class="note" style="margin:0 0 12px">${note}</div>`:''}
     ${!payFree()&&(PLAYB||NATIVE)?`
     <div class="note" style="margin:0">▶ <b>Google Play 결제</b>로 안전하게 진행됩니다 — 결제·환불 모두 Play 계정에서 관리돼요.</div>`
@@ -2614,14 +2810,23 @@ async function nativeBillingInit(){ if(!NATIVE) return;
   try{ if(playPaid()&&!premiumOk()) render(); }catch(_){} // 과금 대상 확정 → 배지·잠금 표시 반영
   try{ nOn('IeumBilling','purchase',r=>{ try{ if(r&&r.status==='purchased'&&!premiumOk()){ _playGrant(r,false); save(); render(); toast('이음 패스가 열렸어요 — 감사합니다'); } }catch(_){} }); }catch(_){}
   nativeRestorePass(false); }
+function playRevoke(){ let ch=false; // Play에서 환불·취소된 구매 → 패스 회수. 결제할 때 함께 열어 둔 그 행사 표시(ev.pass)도 거둔다 (v132까지는 그 행사만 계속 열려 있었다)
+  if(S.settings&&S.settings.premiumSrc==='play'&&premiumOk()){ delete S.settings.premium; delete S.settings.premiumSrc; ch=true; }
+  if(!premiumOk()) S.events.forEach(e=>{ if(e.pass&&e.passPaid&&e.passPaid.play){ delete e.pass; delete e.passPaid; ch=true; } });
+  if(ch){ save(); render(); } }
+let _bresAt=0;
+async function billingResume(){ if(!NATIVE||!NBILL.plugin||premiumOk()||_buyAt||Date.now()-_bresAt<15000) return; _bresAt=Date.now(); // 앱으로 돌아올 때: 대기 결제(편의점 등)가 그사이 끝났으면 바로 연다. 여기서는 부여만 — 회수는 앱을 새로 켤 때만
+  try{ const r=await nP('IeumBilling','restore',{sku:PLAY.sku}); if(r&&r.owned&&!premiumOk()){ _playGrant(r,false); save(); render(); toast('이음 패스가 열렸어요 — 감사합니다'); } }catch(e){} }
 async function nativeRestorePass(manual){ if(!NATIVE) return;
   try{ const r=await nP('IeumBilling','restore',{sku:PLAY.sku});
     if(r&&r.owned){ const had=premiumOk(); _playGrant(r,false); save();
       if(manual){ hidePassSheet(); toast('구매를 복원했어요 — 이음 패스가 열렸어요'); const c=_passCont; _passCont=null; render(); c&&c(); } else if(!had) render(); }
-    else if(r&&r.ok&&!r.pending&&S.settings&&S.settings.premiumSrc==='play'&&premiumOk()){ delete S.settings.premium; delete S.settings.premiumSrc; save(); render(); } // Play에서 환불·취소된 구매 → 패스 회수
-    else if(manual) toast(r&&r.pending?'결제가 아직 처리 중이에요 — 완료되면 자동으로 열려요':'이 Google 계정에는 구매 내역이 없어요');
+    else { if(r&&r.ok&&!r.pending) playRevoke();
+      if(manual) toast(r&&r.pending?'결제가 아직 처리 중이에요 — 완료되면 자동으로 열려요':r&&!r.ok?'구매 내역을 확인하지 못했어요 — 잠시 후 다시 시도해 주세요':'이 Google 계정에는 구매 내역이 없어요'); }
   }catch(e){ if(manual) toast('구매 내역을 확인하지 못했어요 — 잠시 후 다시 시도해 주세요'); } }
-async function nativePlayPurchase(){ hidePassSheet();
+let _buyAt=0; // 결제 진행 중 — 닫히는 시트의 버튼을 연속으로 눌러도 결제창은 한 번만 (응답이 영영 안 오는 경우를 대비해 20초 뒤엔 다시 허용)
+async function nativePlayPurchase(){ hidePassSheet(); if(_buyAt&&Date.now()-_buyAt<20000) return; const t=_buyAt=Date.now(); try{ await _nativeBuy(); } finally { if(_buyAt===t) _buyAt=0; } }
+async function _nativeBuy(){
   if(NBILL.plugin===null) await nativeBillingInit();
   if(!NBILL.plugin){ _passCont=null; toast('Play 스토어에서 이음을 업데이트하면 결제할 수 있어요'); return; }
   try{ const r=await nP('IeumBilling','purchase',{sku:PLAY.sku}); const st=r&&r.status;
@@ -3056,7 +3261,7 @@ function recoState(){ if(!S.ui.reco) S.ui.reco={kind:'wedding', rel:2, attending
 function recommend(){ const r=recoState(); const row=(RECO_TABLE[r.kind]||[])[r.rel]; if(!row) return {amount:50000};
   let amt;
   if(r.kind==='memorial'){ amt = r.close ? (row.close||row.base) : row.base; }
-  else { amt = r.attending ? (r.close?row.close:row.yes) : row.no; if(r.kind==='wedding' && r.venue==='hotel') amt+=50000; }
+  else { amt = r.attending ? (r.close?row.close:row.yes) : row.no; if(r.kind==='wedding' && r.venue==='hotel' && r.attending) amt+=50000; } // 호텔 가산은 식사(참석)가 있을 때만
   return {amount:amt, low:row.low, label:row.label}; }
 function openReco(ctxId){ recoState(); const ev=ctxId?S.events.find(e=>e.id===ctxId):null;
   if(ev){ S.ui.reco.kind = ev.type==='memorial'?'memorial':'wedding'; S.ui.reco.ctxEventId=ev.id;
@@ -3067,8 +3272,8 @@ function recoSet(k,v){ const r=recoState(); r[k]=v; if(k==='kind'&&r.rel>=(RECO_
 function recoApply(){ const r=recoState(); const {amount}=recommend();
   if(r.ctxEventId){ const ev=S.events.find(e=>e.id===r.ctxEventId);
     if(ev){ if(!ev.myRelation){ own(ev); ev.myRelation=(RECO_TABLE[r.kind][r.rel].label.split(/[·(]/)[0]); }
-      S.ui.guestSession.draftAmt=String(amount); // 보낼 금액에 채워두기 — 실제 송금 전엔 가계부에 잡지 않음
-      S.ui.guestView='detail'; S.ui.currentEventId=ev.id; save(); render(); window.scrollTo(0,0);
+      S.ui.guestView='detail'; S.ui.currentEventId=ev.id; setDraft(String(amount)); // 보낼 금액에 채워두기 — 실제 송금 전엔 가계부에 잡지 않음
+      save(); render(); window.scrollTo(0,0);
       toast(won(amount)+'을 보낼 금액에 채워뒀어요 — 아래에서 보내세요'); return; } }
   copy(won(amount)); toast(won(amount)+' 복사 — 추천 금액'); }
 function recoView(){ const r=recoState(); const rows=RECO_TABLE[r.kind]; const res=recommend();
@@ -3160,11 +3365,12 @@ function _jsonStruct(o,ctx,acc,depth){ // 키 이름 관례로 계좌(bank/numbe
     if(acc.accounts.length<6){
       const holderK=kf(/^(holder|accountHolder|account_holder|owner|name|depositor|예금주)$/i), relK=kf(/^(relation|relationship|role|type|side|label|title)$/i);
       const rel=String((relK&&o[relK])||'').trim();
-      const side=/신부|bride/i.test(rel)?'신부측':/신랑|groom/i.test(rel)?'신랑측':/상주|mourner/i.test(rel)?'상주측':(ctx||'');
-      const who=rel&&!/신랑|신부|본인|self|groom|bride|상주/i.test(rel)&&rel.length<=6?rel:'';
+      const side=/신부|bride/i.test(rel)?'신부측':/신랑|groom/i.test(rel)?'신랑측':/상주|mourner/i.test(rel)?'상주측':(ctx||'').split(' ')[0];
+      const kin=_kin(rel)||(/father|dad/i.test(rel)?'아버지':/mother|mom/i.test(rel)?'어머니':'')||(/본인|self/i.test(rel)?'':(ctx||'').split(' ')[1]||'');
+      const who=kin||(rel&&!/신랑|신부|본인|self|groom|bride|상주/i.test(rel)&&rel.length<=6?rel:'');
       acc.accounts.push({label:(side+(who?' '+who:'')).trim(), bank:_bankNorm(o[bankK].replace(/\s+/g,'').replace(/은행$/,'')), number:o[numK].trim(), holder:String((holderK&&o[holderK])||'').trim()}); }
     return acc; }
-  for(const k of keys){ const v=o[k]; const c=/bride|신부/i.test(k)?'신부측':/groom|신랑/i.test(k)?'신랑측':/mourner|상주/i.test(k)?'상주측':ctx;
+  for(const k of keys){ const v=o[k]; const c=/bride|신부/i.test(k)?'신부측':/groom|신랑/i.test(k)?'신랑측':/mourner|상주/i.test(k)?'상주측':ctx; const pk=/father|아버지|부친/i.test(k)?' 아버지':/mother|어머니|모친/i.test(k)?' 어머니':'';
     if(typeof v==='string'){ const tv=v.trim();
       if(!acc.address&&/^(venueAddress|venue_address|address|addr|roadAddress|road_address|placeAddress|주소)$/i.test(k)){ const a=_parseAddress(v); if(a&&seen(a)) acc.address=a; }
       if(!acc.hall&&/^(venueHall|hall|hallName|venue_hall|floor)$/i.test(k)&&tv.length>=2&&tv.length<=30&&seen(tv)) acc.hall=tv;
@@ -3175,7 +3381,7 @@ function _jsonStruct(o,ctx,acc,depth){ // 키 이름 관례로 계좌(bank/numbe
       if(!acc.date&&/^(weddingDate|wedding_date|eventDate|event_date|ceremonyDate|ceremony_date|예식일)$/i.test(k)&&/^\d{4}-\d{2}-\d{2}/.test(tv)) acc.date=tv.slice(0,10);
       if(!acc.time&&/^(weddingTime|wedding_time|eventTime|event_time|ceremonyTime|ceremony_time|예식시간)$/i.test(k)&&/(오전|오후)?\s*\d{1,2}\s*(시|:\d{2})/.test(tv)&&tv.length<=20) acc.time=tv;
       if(!acc.message&&/^(greeting|greetings|greetingMessage|message|invitationMessage|invitation_message|intro|introText|인사말)$/i.test(k)&&tv.length>=10&&tv.length<=600&&!/\{[a-z]+\}/i.test(v)&&seen(tv)) acc.message=tv; }
-    _jsonStruct(v,c,acc,depth+1); if(acc.n>80000) break; }
+    _jsonStruct(v,c&&pk?c.split(' ')[0]+pk:c,acc,depth+1); if(acc.n>80000) break; }
   return acc; }
 function _jsonLeaves(o,depth,acc){ acc=acc||{n:0}; if((depth||0)>8||acc.n>15000) return ''; let out=''; // acc=전체 예산 공유(레벨별 복리 폭주 방지)
   if(typeof o==='string'){ const j=_jsonStr(o); if(j) return _jsonLeaves(j,(depth||0)+1,acc); const v=o.trim();
@@ -3201,7 +3407,9 @@ function _parseAccounts(all){
     if(holder&&(_HOLDER_BAD.test(holder)||holder.length<2)) holder='';
     const back=all.slice(Math.max(0,idx-70),idx); // 측 라벨은 보통 앞줄에 — 여러 개면 가장 가까운 것
     const bi=Math.max(back.lastIndexOf('신부'),back.lastIndexOf('장모'),back.lastIndexOf('장인')), gi=back.lastIndexOf('신랑');
-    const label=(bi<0&&gi<0)?(accounts.length===0?'신랑측':'신부측'):(bi>gi?'신부측':'신랑측');
+    const near=all.slice(Math.max(0,idx-45),idx).split(/\d[\d-]{7,}\d/).pop(); // 이 계좌 바로 앞(직전 계좌 뒤)의 '아버지·어머니·혼주' — 신랑/신부 낱말보다 뒤에 있을 때만
+    const ks=near.match(/아버지|아버님|부친|어머니|어머님|모친|혼주/g); const kw=ks?ks[ks.length-1]:''; const kin=kw&&near.lastIndexOf(kw)>Math.max(near.lastIndexOf('신랑'),near.lastIndexOf('신부'))?' '+_kin(kw):'';
+    const label=((bi<0&&gi<0)?(accounts.length===0?'신랑측':'신부측'):(bi>gi?'신부측':'신랑측'))+kin;
     accounts.push({label, bank:_bankNorm(bank), number:num, holder:holder||''});
   };
   const NUM='\\d[\\d\\-–—―]{7,20}\\d'; // 공백 불허 — 이웃 숫자(연도 등)와의 병합 방지
@@ -3229,6 +3437,20 @@ function _parseAccounts(all){
   }
   return accounts;
 }
+function _kin(s){ s=String(s||''); return /아버지|아버님|부친/.test(s)?'아버지':/어머니|어머님|모친/.test(s)?'어머니':/할아버지|조부/.test(s)?'할아버지':/할머니|조모/.test(s)?'할머니':/혼주/.test(s)?'혼주':''; }
+function _parseParents(text){ const R={'신랑측':{},'신부측':{}}, t=String(text||'').replace(/[ \t]+/g,' '); let m; // 청첩장의 혼주 소개 → 부모 성함
+  const put=(sd,k,n)=>{ if(n&&/^[가-힣]{2,4}$/.test(n)&&!/아버지|어머니|신랑|신부|혼주|연락|계좌|전화/.test(n)&&!R[sd][k]) R[sd][k]=n; };
+  const blk=/(신랑|신부)\s*측?\s*(?:혼주|부모님?)/g; // '신랑 측 혼주 / 아버지 (故) ○○○ / 어머니 ○○○'
+  while((m=blk.exec(t))){ let b=t.slice(m.index+m[0].length,m.index+m[0].length+160); const c=b.search(/(신랑|신부)\s*측?\s*(혼주|부모)|계좌/); if(c>=0) b=b.slice(0,c);
+    const g=w=>(b.match(new RegExp('(?:'+w+')\\s*(?:\\(?\\s*故\\s*\\)?)?\\s*([가-힣]{2,4})(?![가-힣])'))||[])[1]; put(m[1]+'측','아버지',g('아버지|아버님|부친')); put(m[1]+'측','어머니',g('어머니|어머님|모친')); }
+  const ch=/([가-힣]{2,4})\s*(?:\(?故\)?)?\s*[·ㆍ•,&]\s*(?:\(?故\)?\s*)?([가-힣]{2,4}?)\s*의\s*(장남|차남|삼남|사남|외아들|막내아들|아들|장녀|차녀|삼녀|사녀|외동딸|막내딸|딸)/g; // '○○○ · ○○○의 장남 ○○'
+  while((m=ch.exec(t))){ const sd=/남|아들/.test(m[3])?'신랑측':'신부측'; put(sd,'아버지',m[1]); put(sd,'어머니',m[2]); }
+  return R; }
+function _acctRoles(list,text,names){ const P=_parseParents(text), nm=String(names||'').split(/\s*♥\s*/); // 예금주 이름을 당사자·부모 성함과 대조해 '신랑측 아버지'처럼 관계를 붙인다(일치할 때만)
+  return (list||[]).map(a=>{ const h=(a.holder||'').trim(); if(!h||/상주/.test(a.label||'')) return a;
+    if(nm[1]&&samePerson(h,nm[0])) return {...a,label:'신랑측'}; if(nm[1]&&samePerson(h,nm[1])) return {...a,label:'신부측'};
+    for(const sd of ['신랑측','신부측']) for(const k of ['아버지','어머니']) if(P[sd][k]===h) return {...a,label:sd+' '+k};
+    return a; }); }
 function parseInviteHtml(html, url){
   // SPA 데이터(JSON) 채굴은 '원본' 문자열에서 — 개행 주입이 JSON 문자열 내부를 깨기 전에
   let jsonText=''; const _jb={n:0}; const st={accounts:[],address:'',message:'',hall:'',groom:'',bride:'',date:'',time:'',venue:'',body:'',n:0};
@@ -3264,6 +3486,7 @@ function parseInviteHtml(html, url){
   if(st.venue) p.venue=st.venue;
   if(jsonText&&(!p.names||!p.date||!p.venue)){ const q=parseInvite(base+'\n'+jsonText); ['names','date','time','venue'].forEach(k=>{ if(!p[k]&&q[k]) p[k]=q[k]; }); } // SPA 셸(본문 비어 있음)만 JSON 잎 텍스트에 의존
   p.accounts=st.accounts.length?st.accounts:_parseAccounts(base+'\n'+jsonText); // 구조화 데이터가 있으면 정확도가 높으니 우선
+  if(p.type!=='memorial') p.accounts=_acctRoles(p.accounts,body+'\n'+jsonText,p.names);
   if(p.type!=='memorial'&&p.names){ const bn=p.names.split(/\s*♥\s*/); // og:title이 이름만(규진 ♥ 동경)이면 본인 계좌 예금주(심규진)로 성까지 보강
     const up=(n,side)=>{ if(!n||n.length!==2) return n; const h=p.accounts.find(x=>x.label===side&&x.holder&&x.holder.length===3&&x.holder.endsWith(n)); return h?h.holder:n; };
     const ga=up(bn[0],'신랑측'), gb=up(bn[1],'신부측'); if(ga&&gb) p.names=ga+' ♥ '+gb; }
@@ -3317,10 +3540,7 @@ async function hostFetchFromUrl(url){ if(_hostFetching) return; _hostFetching=tr
     if(dateOk){ ev.date=p.date; if(timeOk) ev.time=p.time; filled.push('날짜'); }
     else if(timeOk&&p.date===ev.date){ ev.time=p.time; filled.push('시간'); }
     if(p.venue){ // og:description 통짜가 올 수 있어 날짜·요일·시간 조각은 걷어냄
-      const v=p.venue.replace(/20\d{2}\s*[년.\-\/]\s*\d{1,2}\s*[월.\-\/]\s*\d{1,2}\s*일?/g,'')
-        .replace(/\(?[월화수목금토일]\s*요일\)?|\([월화수목금토일]\)/g,'')
-        .replace(/(오전|오후)\s*\d{1,2}\s*시\s*(\d{1,2}\s*분)?|\d{1,2}\s*:\s*\d{2}/g,'')
-        .replace(/\s{2,}/g,' ').trim();
+      const v=_stripDT(p.venue);
       if(v&&v!==ev.venue){ ev.venue=v; filled.push('장소'); } }
     if(p.address&&p.address!==ev.address){ ev.address=p.address; filled.push('주소'); }
     if(p.message&&p.message!==(ev.message||'')){ ev.message=p.message; filled.push('인사말'); }
@@ -3331,7 +3551,7 @@ async function hostFetchFromUrl(url){ if(_hostFetching) return; _hostFetching=tr
       ev.accounts=p.accounts.slice(0,6).map((pa,i)=>{ const prev=old.find(a=>a.number&&digits(a.number)===digits(pa.number));
         return {label:ev.type==='memorial'?'상주측':(pa.label||(i===0?'신랑측':i===1?'신부측':'혼주측')), bank:pa.bank||'', number:pa.number, holder:pa.holder||'', ...(prev&&prev.kakaopay?{kakaopay:prev.kakaopay}:{})}; });
       (ev.guests||[]).forEach(g=>{ const o=old[g.side]; if(!o) return; let ni=o.number?ev.accounts.findIndex(a=>digits(a.number)===digits(o.number)):-1; // 장부 하객의 측 인덱스를 번호→라벨 순으로 재매핑
-        if(ni<0) ni=ev.accounts.findIndex(a=>a.label===o.label); g.side=ni>=0?ni:Math.min(g.side,Math.max(0,ev.accounts.length-1)); });
+        if(ni<0) ni=ev.accounts.findIndex(a=>a.label===o.label); if(ni<0&&sideOfLabel(o.label)) ni=ev.accounts.findIndex(a=>sideOfLabel(a.label)===sideOfLabel(o.label)); g.side=ni>=0?ni:Math.min(g.side,Math.max(0,ev.accounts.length-1)); });
       hostFoldSet('acct',true); filled.push(`계좌 ${ev.accounts.length}개`); }
     noteKeyChange(ev,k0); save();
     if(filled.length){ hostFoldSet('info',true); $('#ddayTop').textContent=dday(ev);
@@ -3359,6 +3579,31 @@ function addImported(){
   S.events.push(ev); S.ui.guestView='detail'; S.ui.currentEventId=ev.id; S.ui.importText=''; S.ui.importParsed=null;
   save(); render(); window.scrollTo(0,0); toast('내 경조사에 추가했어요');
   reciToastFor(ev); }
+/* 시각: 오전/오후·AM/PM·낮/저녁/밤/아침/새벽·정오·'2시 반'. explicit=false(낮밤을 알 수 없는 '3시'·'1:30')는 이미 적힌 시간을 덮지 않는다 */
+function _parseTime(text){ const t=String(text||''), out=[]; let m; const P='오전|오후|낮|저녁|밤|아침|새벽|[AaPp]\\.?[Mm]\\.?';
+  const add=(i,mer,h,mi,hm)=>{ h=+h; mi=+(mi||0); if(h>23||mi>59) return; mer=mer||''; if(/^[AaPp]/.test(mer)){ if(/[A-Za-z]/.test(t[i-1]||'')) mer=''; else mer=/^[Pp]/.test(mer)?'오후':'오전'; }
+    let hh=h; if(/오후|저녁/.test(mer)||(mer==='밤'&&h>=6)){ if(h<12) hh+=12; if(mer==='밤'&&h===12) hh=0; } else if(mer==='낮'){ if(h>=1&&h<=6) hh+=12; } else if(/오전|아침|새벽|밤/.test(mer)){ if(h===12) hh=0; }
+    out.push({i,h:hh,m:mi,explicit:!!(mer||h>=13||(hm&&h>=7))}); };
+  const a=new RegExp('('+P+')?\\s*(\\d{1,2})\\s*시(?!간)(?:\\s*(\\d{1,2})\\s*분|\\s*(반)(?![가-힣])|[ \\t]*(\\d{2})(?![\\d층호관월일년.\\-\\/]))?','g');
+  while((m=a.exec(t))) add(m.index,m[1],m[2],m[4]?30:(m[3]||m[5]));
+  const b=new RegExp('('+P+')?\\s*(\\d{1,2})\\s?:\\s?(\\d{2})(?!\\d)(?:\\s*([AaPp]\\.?[Mm])(?![A-Za-z]))?','g');
+  while((m=b.exec(t))){ if(/[\d:]/.test(t[m.index+m[0].search(/\d/)-1]||'')) continue; add(m[4]&&!m[1]?-1:m.index,m[1]||m[4],m[2],m[3],true); if(m[4]&&!m[1]&&out.length) out[out.length-1].i=m.index; }
+  if((m=/정오/.exec(t))) out.push({i:m.index,h:12,m:0,explicit:true});
+  if(!out.length) return null; out.sort((x,y)=>x.i-y.i); let r=out[0];
+  if(!r.explicit) r=out.find(x=>x.explicit&&x.h%12===r.h%12&&(x.m===r.m||!r.m))||r; // 같은 시각이 다른 곳에 오전/오후까지 적혀 있으면 그쪽
+  return {time:String(r.h).padStart(2,'0')+':'+String(r.m).padStart(2,'0'), explicit:r.explicit}; }
+/* 신랑·신부 이름: ① ♥ ② 신랑 ○○○ … 신부 ○○○ ③ '○○○ & ○○○'처럼 흔한 기호 — ③은 성씨로 시작하는 세 글자 이름이고 부모 소개('○○○·○○○의 장남')가 아닐 때만 */
+function _parseNames(text){ const t=String(text||''), N='([가-힣]{2,4})'; let m;
+  const bad=/^(부고|삼가|결혼|결혼식|화혼|혼인|안내|예식|예식장|모바일|청첩장|초대장|초대|감사|마음|오전|오후|본식|피로연|장소|일시|축하|사람|저희|우리|신랑|신부|신랑측|신부측|계좌|혼주|가족|친지|아버지|어머니|부모|부모님|장남|차남|삼남|장녀|차녀|삼녀|아들|에게|한테|측에|측의|그리고|함께|사랑|믿음|축복|행복)$/;
+  const clean=n=>(n.length===4&&!/^(남궁|황보|제갈|사공|선우|서문|독고|동방)/.test(n)&&/[의이과와은는가을를도님]$/.test(n))?n.slice(0,3):n; // '이서연의 결혼식'
+  const pair=(a,b)=>{ a=clean(a); b=clean(b); if(a.length===2&&b.length===3&&/의$/.test(b)) b=b.slice(0,2); return bad.test(a)||bad.test(b)?'':a+' ♥ '+b; };
+  const all=(re,f)=>{ while((m=re.exec(t))){ const r=f(m); if(r) return r; re.lastIndex=m.index+Math.max(1,m[0].search(/[가-힣]/)+1); } return ''; };
+  const sur=/^(남궁|황보|제갈|사공|선우|서문|독고|동방|[김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진지나엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용라봉사부])/;
+  return all(new RegExp('(?:신랑\\s*)?'+N+'\\s*(?:♥|❤|♡|💕|💗|💖|💍)\\uFE0F?\\s*(?:신부\\s*)?'+N,'g'),x=>pair(x[1],x[2]))
+    ||all(new RegExp('신랑\\s*[:：]?\\s*'+N+'[\\s\\S]{0,24}신부\\s*[:：]?\\s*'+N,'g'),x=>pair(x[1],x[2]))
+    ||all(new RegExp('(?:^|[^가-힣])'+N+'\\s*[&,·ㆍ]\\s*'+N+'(?![가-힣])','g'),x=>{ const a=clean(x[1]), b=clean(x[2]); const after=t.slice(x.index+x[0].length);
+        if(a.length<3||b.length<3||!sur.test(a)||!sur.test(b)) return ''; if(/^\s*의?\s*(장남|차남|삼남|사남|외아들|막내|아들|장녀|차녀|삼녀|사녀|외동딸|딸)/.test(after)) return ''; if(/(아버지|어머니|부친|모친|혼주)\s*(\(?故\)?)?\s*$/.test(t.slice(Math.max(0,x.index-8),x.index+1))) return '';
+        return pair(a,b); }); }
 function parseInvite(text){
   const res={names:'',date:'',time:'',venue:'',url:''};
   // 부고 감지 — 부고 텍스트를 결혼식으로 오분류해 ♥·신랑측 계좌가 붙는 톤 사고 방지
@@ -3372,19 +3617,12 @@ function parseInvite(text){
   if(mo&&d&&mo>=1&&mo<=12&&d>=1&&d<=31){ if(!y){ const now=new Date(); y=now.getFullYear();
       if(new Date(y,mo-1,d) < new Date(now.toDateString())) y++; }
     res.date=y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0'); }
-  let hh,mm=0,pm=false,am=false, tm=text.match(/(오전|오후)?\s*(\d{1,2})\s*시(?!간)\s*(\d{1,2})?\s*분?/); // '1시간 전' 같은 기간 표현은 시각이 아님
-  if(tm){ if(tm[1]==='오후')pm=true; if(tm[1]==='오전')am=true; hh=+tm[2]; if(tm[3])mm=+tm[3]; res.timeExplicit=!!tm[1]; }
-  else if(tm=text.match(/\b(\d{1,2}):(\d{2})\b/)){ hh=+tm[1]; mm=+tm[2]; res.timeExplicit=true; }
-  if(hh!=null){ if(pm&&hh<12)hh+=12; if(am&&hh===12)hh=0; if(hh>=0&&hh<=23) res.time=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0'); }
+  const tm=_parseTime(text); if(tm){ res.time=tm.time; res.timeExplicit=tm.explicit; }
   if(res.type==='memorial'){ // 고인 이름: 故 표기 우선, 없으면 '별세' 인접 이름 — 호칭(님)은 제거
     const gm=text.match(/故\s*([가-힣]{2,4})/)||text.match(/([가-힣]{2,4})\s*님?\s*(?:께서\s*)?(?:별세|작고|영면)/);
     if(gm) res.names='故 '+gm[1].replace(/님$/,'');
   } else {
-  let nm=text.match(/([가-힣]{2,4})\s*[♥❤♡💕&,·]\s*([가-힣]{2,4})/);
-  if(!nm) nm=text.match(/신랑\s*[:：]?\s*([가-힣]{2,4})[\s\S]{0,24}신부\s*[:：]?\s*([가-힣]{2,4})/);
-  const badNm=/^(부고|삼가|결혼|화혼|혼인|안내|예식|모바일|청첩장|초대장|초대|감사|마음|오전|오후|본식|피로연|장소|일시|축하)$/;
-  if(nm && (badNm.test(nm[1])||badNm.test(nm[2]))) nm=null;
-  if(nm) res.names=nm[1]+' ♥ '+nm[2];
+  res.names=_parseNames(text);
   }
   res.venue=_parseVenue(text);
   return res;
@@ -3392,7 +3630,7 @@ function parseInvite(text){
 function _stripDT(s){ return s // 장소 줄에 섞인 날짜·요일·시간 조각 제거
   .replace(/20\d{2}\s*[년.\-\/]\s*\d{1,2}\s*[월.\-\/]\s*\d{1,2}\s*일?/g,'')
   .replace(/\(?[월화수목금토일]\s*요일\)?|\([월화수목금토일]\)/g,'')
-  .replace(/(오전|오후)\s*\d{1,2}\s*시\s*(\d{1,2}\s*분)?|\d{1,2}\s*:\s*\d{2}/g,'')
+  .replace(/(오전|오후|낮|저녁|밤|아침|새벽)\s*\d{1,2}\s*(시\s*(\d{1,2}\s*분|반(?![가-힣]))?|:\s*\d{2})|(^|[^A-Za-z])([AP]\.?M\.?)\s*\d{1,2}\s*:\s*\d{2}|\d{1,2}\s*:\s*\d{2}(\s*[AP]\.?M\.?(?![A-Za-z]))?/gi,'$4')
   .replace(/\s{2,}/g,' ').trim(); }
 function _parseVenue(text){
   const lines=[]; text.split(/[\n\r]+/).forEach(l=>{ l=l.trim(); if(!l) return;
@@ -3498,9 +3736,9 @@ function clearBootHash(){ // 일부 웹뷰는 문서 파싱 중 replaceState를 
   if(!ev){ // 이 기기의 행사가 아님(하객끼리 공유 등) — 수기 입력을 돕는다
     const info=`${o.n}${o.a!=null?(' · '+won(o.a)):''}`;
     copy(info); setTimeout(()=>toast(`내 행사가 아니에요 — 주최자 폰에서 열어주세요 (${info} 복사됨)`),400); return; }
-  mergeGuestReply(ev,o);
+  const fresh=mergeGuestReply(ev,o);
   S.ui.entered=true; S.ui.tab='host'; S.ui.hostEventId=ev.id; S.ui.hostSub=null; S.ui.hostTab='setup'; save();
-  setTimeout(()=>toast(`『${o.n}』님의 기록을 가계부에 반영했어요 ✓`),400);
+  setTimeout(()=>toast(fresh?`『${o.n}』님의 기록을 가계부에 반영했어요 ✓`:`『${o.n}』님의 더 새로운 기록이 이미 있어요`),400);
 }catch(e){} })();
 
 /* ======================= 기기 이전 링크(#b= 데이터 / #r= 릴레이) ======================= */
@@ -3514,12 +3752,9 @@ function clearBootHash(){ // 일부 웹뷰는 문서 파싱 중 replaceState를 
 (function(){ try{ const m=(location.hash||'').match(/[#&]r=([A-Za-z0-9_-]+)/)||(location.search||'').match(/[?&]r=([a-z0-9]{8,24})(?:&|$)/); if(!m) return;
   try{ if(/[?&]r=/.test(location.search)) history.replaceState(null,'',location.pathname+location.hash); }catch(_){}
   clearBootHash(); if(!RELAY.url){ setTimeout(()=>toast('이전 링크를 열 수 없어요 — 파일 백업을 이용해 주세요'),400); return; }
-  fetch(RELAY.url+'/backup?k='+encodeURIComponent(m[1])).then(r=>r.ok?r.json():null).then(o=>{
-    if(!o||!o.j){ toast('이전 링크가 만료됐어요 — 파일 백업을 이용해 주세요'); return; }
-    let p=null; try{ const c=String(o.j); const body=c.slice(1);
-      p=parseBackup(c[0]==='z'?lzwDec(body):b64urlDec(body)); }catch(e){}
-    if(p) handleIncomingBackup(p); else toast('이전 링크가 손상됐어요');
-  }).catch(()=>toast('이전 링크를 여는 데 실패했어요'));
+  const nat=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+  if(!nat&&isInApp()&&/^[a-z0-9]{8,24}$/.test(m[1])){ S.ui.rlink=m[1]; S.ui.entered=true; S.ui.tab='guest'; S.ui.guestView='rlink'; save(); return; }
+  takeTransfer(m[1]);
 }catch(e){} })();
 
 /* ======================= 받은 청첩장 링크(#e=) 감지 → 각자 접속 (사용자 분리) ======================= */
@@ -3541,7 +3776,7 @@ function applyIncomingInvite(iv){ // #e=(자체완결)·#i=(릴레이 코드) �
       else { iv.autoAdded=Date.now(); S.events.push(iv); ev=iv; reviewBump('accept'); setTimeout(()=>toast('내 경조사에 담았어요'),400); } // v131: '수락' 단계 없이 자동 등록
       { const pi=S.ui.pendingInvite; if(pi&&(evKey(pi)===evKey(ev)||(pi.partyA===ev.partyA&&pi.partyB===ev.partyB&&pi.type===ev.type))) S.ui.pendingInvite=null; } // 옛 '수락 대기'로 남아 있던 같은 초대
       ev.cardVisits=(ev.cardVisits||0)+1; // 같은 초대를 다시 열면(두 번째부터) 청첩장 화면에 '마음 전하셨나요?'
-      S.ui.currentEventId=ev.id; S.ui.guestView='card'; S.ui.evFrom=null; S.ui.guestSession.acctIdx=0; // 돈 폼이 아닌 '청첩장' 화면부터
+      S.ui.currentEventId=ev.id; S.ui.guestView='card'; S.ui.evFrom=null; // 돈 폼이 아닌 '청첩장' 화면부터
       save(); clearBootHash();
       mcardAutoOpen(ev); // 이어서 바로 모바일 청첩장(외부 모청)
 }
@@ -3747,8 +3982,8 @@ function dueMessageJS(ev,days){ const mem=ev.type==='memorial';
   if(days===1) return mem?{title:`${nm}님 부고 — 내일 발인이에요`,body:when}:{title:`내일, ${nm}님의 ${label}이에요`,body:when+' — 마음을 준비해 주세요'};
   if(days===0) return mem?{title:`${nm}님 부고 — 오늘 발인이에요`,body:when}:{title:`오늘, ${nm}님의 ${label}이에요`,body:when};
   if(days==='rec0'||days==='rec1'){ const money=mem?'조의금':'축의금'; // 명부 기록 리마인드 (하객, 미기록)
-    return {title:`${nm}님${mem?'':' '+label} ${money}, 명부에 기록하셨나요?`, body:days==='rec0'?`보낸 마음은 [${money} 명부에 기록하기]를 눌러야 주최자와 내 품앗이 가계부에 남아요`:`아직 기록 전이에요 — 이음을 열고 한 번만 눌러 주세요 (현금으로 냈다면 '현금 전달'로)`}; }
-  if(days==='pp0'||days==='pp1') return {title:`${nm}님께 보낸 송금, 명부에 기록하셨나요?`, body:days==='pp0'?'송금을 마쳤다면 이음을 열고 [명부에 기록하기]를 눌러 주세요':'기록이 없으면 주최자 장부에도, 내 가계부에도 남지 않아요'};
+    return {title:`${nm}님${mem?'':' '+label} ${money}, 명부에 기록하셨나요?`, body:days==='rec0'?(ev.invited?`보낸 마음은 [${mem?'부의금':'축의금'} 명부에 기록하기]를 눌러야 ${mem?'상주':'주최자'}와 내 품앗이 가계부에 남아요`:'보낸 마음은 [가계부에 기록하기]를 눌러야 내 품앗이 가계부에 남아요'):`아직 기록 전이에요 — 이음을 열고 한 번만 눌러 주세요 (현금으로 냈다면 '현금 전달'로)`}; }
+  if(days==='pp0'||days==='pp1') return {title:`${nm}님께 보낸 송금, 명부에 기록하셨나요?`, body:days==='pp0'?'송금을 마쳤다면 이음을 열고 [기록하기]를 눌러 주세요':(ev.invited?`기록이 없으면 ${mem?'상주':'주최자'}도 모르고, 내 가계부에도 남지 않아요`:'기록이 없으면 내 가계부에 남지 않아요')};
   if(days===-1){ if(ev.role!=='host') return null;
     return mem?{title:'조문해 주신 분들께 감사 인사를 전할 차례예요',body:'이음의 [답례 인사 준비하기]에서 문구와 사진을 준비할 수 있어요'}
               :{title:'어제 함께해 주신 분들께 감사 인사를 보낼 차례예요',body:'이음의 [감사 인사 준비하기]에서 한 번에 준비할 수 있어요'}; }
@@ -3869,7 +4104,7 @@ async function nativeBoot(){ if(!NATIVE) return;
     if(p && p===rd && p!==APP_BUILD && p!==bad) nativeApplyBundle(p);   // 실제로 받아둔 번들일 때만 (return 금지 — 아래 리스너 등록까지 마쳐야 함)
     else if(p) localStorage.removeItem('ieum_ota_pending'); }catch(_){}
   setTimeout(()=>{ nativeCleanupBundles(); checkWebUpdate(false); },2500);
-  nOn('App','appStateChange',s=>{ if(s&&s.isActive){ setTimeout(reviewTick,1500); checkWebUpdate(false); nativeNotiSync(); try{ relayPull(); }catch(_){} payAppState(true); } else { nativeFlush(); payAppState(false); } });
+  nOn('App','appStateChange',s=>{ if(s&&s.isActive){ setTimeout(reviewTick,1500); checkWebUpdate(false); nativeNotiSync(); try{ relayPull(); }catch(_){} try{ relayRetry(); billingResume(); }catch(_){} payAppState(true); } else { nativeFlush(); payAppState(false); } });
   nOn('App','pause',()=>nativeFlush());
   try{ nativeStatusBar(); }catch(_){}
   try{ nativeBillingInit(); }catch(_){} // Play 결제: 상품 조회 + 이 Google 계정의 구매 복원
@@ -3884,10 +4119,7 @@ async function manualWebUpdate(){ toast('업데이트 확인 중…'); const r=a
 function nativeRestoreByCode(){ const k=(prompt('이전 폰/크롬 화면에 표시된 8자리 코드를 입력하세요')||'').trim().toLowerCase();
   if(!/^[a-z0-9]{8,24}$/.test(k)){ if(k) toast('코드 형식이 올바르지 않아요'); return; }
   if(!RELAY.url){ toast('지금은 코드로 가져올 수 없어요'); return; } toast('가져오는 중…');
-  fetch(RELAY.url+'/backup?k='+encodeURIComponent(k)).then(r=>r.ok?r.json():null).then(o=>{
-    if(!o||!o.j){ toast('코드가 만료됐거나 없어요 — 크롬 화면에서 다시 만들어 주세요'); return; }
-    let p=null; try{ const c=String(o.j); const body=c.slice(1); p=parseBackup(c[0]==='z'?lzwDec(body):b64urlDec(body)); }catch(e){}
-    if(p) handleIncomingBackup(p); else toast('가져온 데이터가 손상됐어요'); }).catch(()=>toast('네트워크 오류 — 잠시 후 다시 시도해 주세요')); }
+  takeTransfer(k,{gone:'코드가 만료됐거나 없어요 — 크롬 화면에서 다시 만들어 주세요',bad:'가져온 데이터가 손상됐어요',net:'네트워크 오류 — 잠시 후 다시 시도해 주세요'}); }
 let HANDOFF=null; // 웹(크롬) 쪽 handoff 상태: {k, ev, pp, err}
 function handoffPrepare(){ if(HANDOFF||NATIVE) return; HANDOFF={k:null,ev:0,pp:0,err:null,busy:true}; (async()=>{ try{
   const pl=backupPayload(); const ev=pl.data.events.length, pp=pl.data.people.length;
@@ -3936,6 +4168,8 @@ function backStep(){ // 한 단계 위로 (popstate·네이티브 뒤로가기 �
     else if(document.getElementById('mapsheet')) closeMapSheet();
     else if(document.getElementById('tiepop')) closeTiePop();
     else if(document.getElementById('paypop')){ const pq=S.ui.guestSession.pendingPay; if(pq&&pq.via==='ask') ppNotYet(); else closePayPop(); } // 송금 복귀 확인 시트 — pendingPay는 유지되어 명부 카드의 [기록하기]가 폴백('마음 전하셨나요?' 질문은 지움)
+    else if(document.getElementById('acctsheet')) closeAcctSheet(); // 받는 사람 선택
+    else if(document.getElementById('fixamt')) closeFixAmt(); // 금액 고치기
     else if(document.getElementById('addpop')) closeAddSheet(); // 경조사 추가 선택 시트
     else if(document.getElementById('kpguide')) closeKpGuide();  // 카카오페이 링크 안내
     else if(document.getElementById('addrsheet')) closeAddrSheet(); // 주소 입력 방법 시트
@@ -3944,7 +4178,8 @@ function backStep(){ // 한 단계 위로 (popstate·네이티브 뒤로가기 �
     else if(S.ui.tab==='host'){ if(S.ui.hostSub==='thanks'){ backFromHost2(); } else { backFromHost(); } }
     else { const v=S.ui.guestView;
       if(v==='invite') declineInvite();
-      else if(v==='person'||v==='personadd') openPeople();
+      else if(v==='personadd') paBack();
+      else if(v==='person') openPeople();
       else if(v==='tx') setGuestTab('ledger');
       else if(v==='allev') setGuestTab('list');
       else if(v==='people') setGuestTab('ledger');
@@ -3976,7 +4211,8 @@ try{ if('serviceWorker' in navigator){ navigator.serviceWorker.addEventListener(
   const evq=new URLSearchParams(location.search).get('ev');
   if(evq&&S.events.some(e=>e.id===evq)){ S.ui.entered=true; openEvent(evq); history.replaceState(null,'',location.pathname+location.hash); } } }catch(e){}
 try{ relayPull(); }catch(e){}  // 호스트: 릴레이 사서함의 하객 응답 자동 반영 (RELAY.url 설정 시에만)
-addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'){ try{ relayPull(); }catch(e){} } }); // 앱으로 돌아올 때마다 사서함 확인
+addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'){ try{ relayPull(); relayRetry(); }catch(e){} } }); // 앱으로 돌아올 때마다 사서함 확인·전달 재시도
+setTimeout(()=>{ try{ relayRetry(); }catch(e){} },3000);
 addEventListener('pageshow',e=>{ try{ if(e.persisted&&S.ui.entered&&S.ui.tab==='guest'&&S.ui.guestView==='card'&&!document.querySelector('.sheet-bg.show')) render(); }catch(_){} }); // v132: 모청에서 뒤로(bfcache 복원) — 청첩장 화면의 '마음 전하셨나요?'를 최신으로
 try{ bootRawSnapshot(); }catch(e){}  // 업데이트 직후에도 '가공 전 원본' 3세대 보존
 /* 종료·백그라운드 전환 시 자동 백업(기기 내 미러+스냅샷) — 리마인더 없이 항상 최신 유지 */
